@@ -2,152 +2,273 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <title>Regional Champions & DWCS Record Tracker</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Regional Champions & DWCS — UFC Record Tracker</title>
 
   <!-- Favicon -->
+  <link rel="icon" type="image/png" href="icon.png">
   <link rel="icon" type="image/png" href="https://phre2.github.io/dwcs-regional-tracker/icon.png">
 
   <!-- Meta image for social sharing (thumbnail) -->
   <meta property="og:image" content="https://phre2.github.io/dwcs-regional-tracker/header.jpg">
-  <meta property="og:title" content="Regional Champions & DWCS Record Tracker">
+  <meta property="og:title" content="Regional Champions & DWCS — UFC Record Tracker">
   <meta property="og:description" content="Tracking the UFC performance of MMA regional champions compared to DWCS contract winners.">
   <meta property="og:type" content="website">
 
   <!-- Twitter Card data -->
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Regional Champions & DWCS Record Tracker">
+  <meta name="twitter:title" content="Regional Champions & DWCS — UFC Record Tracker">
   <meta name="twitter:description" content="Tracking the UFC performance of MMA regional champions compared to DWCS contract winners.">
   <meta name="twitter:image" content="https://phre2.github.io/dwcs-regional-tracker/header.jpg">
 
+  <!-- Stylesheet -->
+  <link rel="stylesheet" href="style.css">
 
-  <style>
-    body {
-      background-color: #fff;
-      color: #000;
-      font-family: Arial, sans-serif;
-      text-align: center;
-      margin: 0;
-      padding: 0;
-      transition: background-color 0.6s ease, color 0.6s ease;
-    }
-    .container {
-      width: 95%;
-      margin: 0 auto;
-      padding: 20px;
-    }
-    iframe {
-      width: 95%;
-      height: 800px;
-      border: none;
-      margin-top: 40px;
-    }
-    .legend {
-      margin: 40px 0;
-      font-size: 16px;
-      line-height: 1.8;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-    }
-    .legend-item {
-      display: flex;
-      align-items: center;
-      margin-bottom: 8px;
-    }
-    .color-box {
-      width: 20px;
-      height: 20px;
-      margin-right: 10px;
-      border: 1px solid #000;
-    }
-    .contact {
-      margin-bottom: 40px;
-      font-size: 16px;
-    }
-    .toggle-button {
-      position: fixed;
-      top: 10px;
-      right: 10px;
-      background: none;
-      border: none;
-      cursor: pointer;
-      font-size: 26px;
-      padding: 10px;
-      z-index: 1000;
-      transition: color 0.6s ease;
-    }
-    .header-image {
-      max-width: 600px;
-      width: 100%;
-      height: auto;
-      margin: 20px auto;
-      display: block;
-    }
-  </style>
-
-  <script>
-    function toggleMode() {
-      const body = document.body;
-      const button = document.querySelector('.toggle-button');
-      if (body.style.backgroundColor === "white" || body.style.backgroundColor === "") {
-        body.style.backgroundColor = "black";
-        body.style.color = "white";
-        button.textContent = "🌞"; // Show sun when dark mode
-      } else {
-        body.style.backgroundColor = "white";
-        body.style.color = "black";
-        button.textContent = "🌙"; // Show moon when light mode
-      }
-    }
-    window.onload = function() {
-      const button = document.querySelector('.toggle-button');
-      button.textContent = "🌙"; // Start with moon icon
-    }
-  </script>
+  <!-- Application Script -->
+  <script src="app.js" defer></script>
 </head>
-
 <body>
 
-<button class="toggle-button" onclick="toggleMode()"></button>
+  <!-- Theme Toggle Button -->
+  <button id="theme-toggle" class="theme-toggle" aria-label="Toggle Dark/Light Mode" title="Toggle theme">
+    <span class="theme-icon" id="theme-icon">🌙</span>
+  </button>
 
-<div class="container">
-  <h1>Regional Champions & DWCS Record Tracker</h1>
+  <div class="container">
+    <!-- Header Section (Modern Compact Hero) -->
+    <header class="app-header">
+      <div class="hero-header">
+        <div class="hero-brand">
+          <div class="hero-logo-container">
+            <img class="hero-logo" src="icon.png" alt="UFC Tracker Logo" width="32" height="32">
+          </div>
+          <div class="hero-titles">
+            <h1 class="app-title">Regional Champions &amp; DWCS &mdash; UFC Record Tracker</h1>
+            <p class="app-subtitle">
+              Tracking the UFC performance of MMA regional champions compared to DWCS contract winners. Created by 
+              <a href="https://twitter.com/phre" target="_blank" rel="noopener noreferrer" class="twitter-link">@phre</a>.
+            </p>
+          </div>
+        </div>
 
-  <!-- Aggiunta header qui -->
-  <img class="header-image" src="https://phre2.github.io/dwcs-regional-tracker/header.jpg" alt="Header Image">
+        <div class="metadata-bar">
+          <div class="update-badge" id="update-badge">
+            <span class="pulse-dot"></span>
+            <span id="update-text">Loading latest data...</span>
+          </div>
+        </div>
+      </div>
+    </header>
 
-  <p style="font-size: 18px; margin-top: 10px;">
-    A few years ago, I started tracking how regional MMA champions perform in the UFC compared to Dana White's Contender Series contract winners. 
-    This is the result.<br>The site is completely free and open for everyone. If you enjoy it, follow me on Twitter/X: 
-    <a href="https://twitter.com/phre" style="color: #1DA1F2;">@phre</a>.
-  </p>
+    <!-- Navigation Tabs -->
+    <nav class="tabs-nav" aria-label="Section navigation">
+      <button class="tab-button active" id="tab-regional" data-tab="regional">
+        <span class="tab-label">Regional Champions</span>
+        <span class="tab-count" id="count-regional">-</span>
+      </button>
+      <button class="tab-button" id="tab-dwcs" data-tab="dwcs">
+        <span class="tab-label">DWCS (Contender Series)</span>
+        <span class="tab-count" id="count-dwcs">-</span>
+      </button>
+    </nav>
 
-  <h2>Regional Champions</h2>
-  <iframe src="https://docs.google.com/spreadsheets/d/e/2PACX-1vT_Q9DSRY4SwTAME6vCh_TzSuPkh5x7FUNDpFpL-u6r4r8W5uRGR1YE7MXoHLbTpz9zGnsTfYHWsSQu/pubhtml?gid=1134166654&single=true"></iframe>
+    <!-- KPI Summary Cards -->
+    <section class="kpi-section" aria-label="Summary Statistics">
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-header">
+            <span class="kpi-title">Total Fighters</span>
+            <span class="kpi-icon">👥</span>
+          </div>
+          <div class="kpi-value" id="kpi-total-fighters">-</div>
+          <div class="kpi-subtext" id="kpi-fighters-sub">Matching filters</div>
+        </div>
 
-  <h2>DWCS</h2>
-  <iframe src="https://docs.google.com/spreadsheets/d/e/2PACX-1vT_Q9DSRY4SwTAME6vCh_TzSuPkh5x7FUNDpFpL-u6r4r8W5uRGR1YE7MXoHLbTpz9zGnsTfYHWsSQu/pubhtml?gid=588391191&single=true"></iframe>
+        <div class="kpi-card">
+          <div class="kpi-header">
+            <span class="kpi-title">Overall UFC Record</span>
+            <span class="kpi-icon">🥊</span>
+          </div>
+          <div class="kpi-value" id="kpi-record">-</div>
+          <div class="kpi-subtext">W - L - D (NC)</div>
+        </div>
 
-  <div class="legend">
-    <h2>Legend</h2>
-    <div class="legend-item">
-      <div class="color-box" style="background-color: white;"></div>
-      <span>Still in the UFC roster</span>
-    </div>
-    <div class="legend-item">
-      <div class="color-box" style="background-color: red;"></div>
-      <span>No longer in the UFC</span>
-    </div>
-    <div class="legend-item">
-      <div class="color-box" style="background-color: green;"></div>
-      <span>UFC Champion / Former Champion</span>
-    </div>
+        <div class="kpi-card">
+          <div class="kpi-header">
+            <span class="kpi-title">Win Percentage</span>
+            <span class="kpi-icon">📈</span>
+          </div>
+          <div class="kpi-value highlight-accent" id="kpi-win-pct">-</div>
+          <div class="kpi-subtext" id="kpi-win-pct-sub">Wins / (Wins + Losses + Draws)</div>
+        </div>
+
+        <div class="kpi-card">
+          <div class="kpi-header">
+            <span class="kpi-title">UFC Champions / Ex-Champs</span>
+            <span class="kpi-icon">🏆</span>
+          </div>
+          <div class="kpi-value highlight-gold" id="kpi-champions">-</div>
+          <div class="kpi-subtext" id="kpi-champs-sub">Champions & Ex-Champs</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Filters & Search Toolbar -->
+    <section class="toolbar-section" aria-label="Filters and search">
+      <div class="toolbar-main">
+        <!-- Instant Search -->
+        <div class="search-box">
+          <span class="search-icon">🔍</span>
+          <input type="text" id="search-input" placeholder="Search fighter by name..." autocomplete="off" spellcheck="false">
+          <button id="search-clear" class="search-clear hidden" aria-label="Clear search" title="Clear search">✕</button>
+        </div>
+
+        <!-- Dropdown Filter for Group (Promotion / Season) -->
+        <div class="dropdown-filter">
+          <label for="group-select" class="filter-label" id="group-filter-label">Promotion:</label>
+          <div class="select-wrapper">
+            <select id="group-select" aria-label="Filter by promotion or season">
+              <option value="all">All Promotions</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Status Pills Filter -->
+      <div class="status-pills-bar">
+        <span class="status-filter-label">Status:</span>
+        <div class="status-pills" id="status-pills">
+          <button class="pill-btn active" data-status="all">
+            <span>All</span>
+            <span class="pill-count" id="pill-count-all">-</span>
+          </button>
+          <button class="pill-btn" data-status="active">
+            <span class="pill-indicator indicator-active"></span>
+            <span>Active in UFC</span>
+            <span class="pill-count" id="pill-count-active">-</span>
+          </button>
+          <button class="pill-btn" data-status="champion_active">
+            <span class="pill-indicator indicator-champion-active"></span>
+            <span>UFC Champ / Ex-Champ (Active)</span>
+            <span class="pill-count" id="pill-count-champion-active">-</span>
+          </button>
+          <button class="pill-btn" data-status="champion_inactive">
+            <span class="pill-indicator indicator-champion-inactive"></span>
+            <span>Former UFC Champ (Inactive)</span>
+            <span class="pill-count" id="pill-count-champion-inactive">-</span>
+          </button>
+          <button class="pill-btn" data-status="released">
+            <span class="pill-indicator indicator-released"></span>
+            <span>No Longer in UFC</span>
+            <span class="pill-count" id="pill-count-released">-</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Active Filter Status & Reset -->
+      <div class="filter-summary">
+        <span id="results-count">Showing - fighters</span>
+        <button id="reset-filters-btn" class="reset-filters-btn hidden">Reset all filters</button>
+      </div>
+    </section>
+
+    <!-- Data Table Container -->
+    <main class="table-container">
+      <!-- Loading State -->
+      <div id="loading-state" class="state-view">
+        <div class="spinner"></div>
+        <p class="state-message">Fetching and processing live records from Google Sheets...</p>
+      </div>
+
+      <!-- Error State -->
+      <div id="error-state" class="state-view hidden">
+        <div class="state-icon">⚠️</div>
+        <p class="state-message error-message" id="error-message">Unable to load data.</p>
+        <button id="retry-btn" class="btn-primary">Retry</button>
+      </div>
+
+      <!-- Empty State -->
+      <div id="empty-state" class="state-view hidden">
+        <div class="state-icon">🔎</div>
+        <p class="state-message">No fighters found matching your filters.</p>
+        <button id="empty-reset-btn" class="btn-secondary">Clear filters</button>
+      </div>
+
+      <!-- Interactive Table -->
+      <div class="table-wrapper" id="table-wrapper">
+        <table class="data-table" id="fighters-table">
+          <thead>
+            <tr>
+              <th data-col="name" class="sortable col-name" scope="col">
+                <span class="th-content">Fighter <span class="sort-icon"></span></span>
+              </th>
+              <th data-col="group" class="sortable col-group" id="th-group" scope="col">
+                <span class="th-content"><span id="th-group-label">Promotion</span> <span class="sort-icon"></span></span>
+              </th>
+              <th data-col="wins" class="sortable col-stat" scope="col" title="Wins in UFC">
+                <span class="th-content">W <span class="sort-icon"></span></span>
+              </th>
+              <th data-col="losses" class="sortable col-stat" scope="col" title="Losses in UFC">
+                <span class="th-content">L <span class="sort-icon"></span></span>
+              </th>
+              <th data-col="draws" class="sortable col-stat" scope="col" title="Draws in UFC">
+                <span class="th-content">D <span class="sort-icon"></span></span>
+              </th>
+              <th data-col="nc" class="sortable col-stat" scope="col" title="No Contests in UFC">
+                <span class="th-content">NC <span class="sort-icon"></span></span>
+              </th>
+              <th data-col="winRate" class="sortable col-stat col-winrate" scope="col" title="Win Rate: Wins / (Wins + Losses + Draws)">
+                <span class="th-content">Win % <span class="sort-icon"></span></span>
+              </th>
+              <th data-col="method" class="sortable col-method hidden" id="th-method" scope="col" title="Contract Winning Method">
+                <span class="th-content">Method <span class="sort-icon"></span></span>
+              </th>
+              <th data-col="status" class="sortable col-status" scope="col">
+                <span class="th-content">Status <span class="sort-icon"></span></span>
+              </th>
+            </tr>
+          </thead>
+          <tbody id="table-body">
+            <!-- Rows rendered dynamically via app.js -->
+          </tbody>
+        </table>
+      </div>
+    </main>
+
+    <!-- Legend Section -->
+    <section class="legend-section" aria-label="Status Legend">
+      <h2 class="section-title">Status Legend</h2>
+      <div class="legend-grid">
+        <div class="legend-card">
+          <span class="status-badge status-active">Active in UFC</span>
+          <p class="legend-desc">Currently on the active UFC roster (no UFC title won)</p>
+        </div>
+        <div class="legend-card">
+          <span class="status-badge status-champion-active">🏆 UFC Champ / Ex-Champ (Active)</span>
+          <p class="legend-desc">Current or former UFC Champion (undisputed or interim) still on the active UFC roster</p>
+        </div>
+        <div class="legend-card">
+          <span class="status-badge status-champion-inactive">🎖️ Former UFC Champ (Inactive)</span>
+          <p class="legend-desc">Former UFC Champion no longer on the UFC roster (retired, released, or competing elsewhere)</p>
+        </div>
+        <div class="legend-card">
+          <span class="status-badge status-released">No Longer in UFC</span>
+          <p class="legend-desc">Released, retired, or competing in another promotion</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Contact & Credits Footer -->
+    <footer class="app-footer">
+      <p class="contact-text">
+        Found a mistake or have suggestions? Contact me on Twitter/X: 
+        <a href="https://twitter.com/phre" target="_blank" rel="noopener noreferrer" class="twitter-link">@phre</a>
+      </p>
+      <p class="copyright-text">
+        Regional Champions & DWCS Record Tracker &copy; <span id="current-year"></span>
+      </p>
+    </footer>
   </div>
-
-  <div class="contact">
-    <p>Found a mistake or have suggestions? Contact me on Twitter/X: <a href="https://twitter.com/phre" style="color: #1DA1F2;">@phre</a></p>
-  </div>
-</div>
 
 </body>
 </html>
