@@ -104,11 +104,11 @@
 
         <div class="kpi-card">
           <div class="kpi-header">
-            <span class="kpi-title">UFC Champions / Ex-Champs</span>
+            <span class="kpi-title">UFC Champions</span>
             <span class="kpi-icon">🏆</span>
           </div>
           <div class="kpi-value highlight-gold" id="kpi-champions">-</div>
-          <div class="kpi-subtext" id="kpi-champs-sub">Champions & Ex-Champs</div>
+          <div class="kpi-subtext" id="kpi-champs-sub">Champions &amp; Ex-Champions</div>
         </div>
       </div>
     </section>
@@ -123,13 +123,34 @@
           <button id="search-clear" class="search-clear hidden" aria-label="Clear search" title="Clear search">✕</button>
         </div>
 
-        <!-- Dropdown Filter for Group (Promotion / Season) -->
+        <!-- Custom Dropdown Filter for Group (Promotion / Season) -->
         <div class="dropdown-filter">
-          <label for="group-select" class="filter-label" id="group-filter-label">Promotion:</label>
-          <div class="select-wrapper">
-            <select id="group-select" aria-label="Filter by promotion or season">
-              <option value="all">All Promotions</option>
-            </select>
+          <span class="filter-label" id="group-filter-label">Promotion:</span>
+          <div class="custom-select" id="group-dropdown">
+            <button
+              type="button"
+              class="custom-select-trigger"
+              id="group-select-trigger"
+              aria-haspopup="listbox"
+              aria-expanded="false"
+              aria-labelledby="group-filter-label group-select-text"
+            >
+              <span class="custom-select-text" id="group-select-text">All Promotions</span>
+              <span class="custom-select-arrow" aria-hidden="true">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </span>
+            </button>
+            <ul
+              class="custom-select-menu hidden"
+              id="group-select-menu"
+              role="listbox"
+              aria-labelledby="group-filter-label"
+              tabindex="-1"
+            >
+              <!-- Options rendered dynamically via app.js -->
+            </ul>
           </div>
         </div>
       </div>
@@ -149,12 +170,12 @@
           </button>
           <button class="pill-btn" data-status="champion_active">
             <span class="pill-indicator indicator-champion-active"></span>
-            <span>UFC Champ / Ex-Champ (Active)</span>
+            <span>UFC Champion / Ex-Champion (Active)</span>
             <span class="pill-count" id="pill-count-champion-active">-</span>
           </button>
           <button class="pill-btn" data-status="champion_inactive">
             <span class="pill-indicator indicator-champion-inactive"></span>
-            <span>Former UFC Champ (Inactive)</span>
+            <span>Former UFC Champion (Inactive)</span>
             <span class="pill-count" id="pill-count-champion-inactive">-</span>
           </button>
           <button class="pill-btn" data-status="released">
@@ -244,11 +265,11 @@
           <p class="legend-desc">Currently on the active UFC roster (no UFC title won)</p>
         </div>
         <div class="legend-card">
-          <span class="status-badge status-champion-active">🏆 UFC Champ / Ex-Champ (Active)</span>
+          <span class="status-badge status-champion-active">🏆 UFC Champion / Ex-Champion (Active)</span>
           <p class="legend-desc">Current or former UFC Champion (undisputed or interim) still on the active UFC roster</p>
         </div>
         <div class="legend-card">
-          <span class="status-badge status-champion-inactive">🎖️ Former UFC Champ (Inactive)</span>
+          <span class="status-badge status-champion-inactive">🎖️ Former UFC Champion (Inactive)</span>
           <p class="legend-desc">Former UFC Champion no longer on the UFC roster (retired, released, or competing elsewhere)</p>
         </div>
         <div class="legend-card">

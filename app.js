@@ -68,7 +68,10 @@
     elements.searchInput = document.getElementById('search-input');
     elements.searchClear = document.getElementById('search-clear');
     elements.groupFilterLabel = document.getElementById('group-filter-label');
-    elements.groupSelect = document.getElementById('group-select');
+    elements.groupDropdown = document.getElementById('group-dropdown');
+    elements.groupSelectTrigger = document.getElementById('group-select-trigger');
+    elements.groupSelectText = document.getElementById('group-select-text');
+    elements.groupSelectMenu = document.getElementById('group-select-menu');
     elements.statusPills = document.querySelectorAll('.pill-btn');
     elements.resultsCount = document.getElementById('results-count');
     elements.resetFiltersBtn = document.getElementById('reset-filters-btn');
@@ -293,6 +296,68 @@
   // Group Dropdown (Promotion vs Season)
   // ==========================================================================
 
+  function isDropdownOpen() {
+    return elements.groupDropdown && elements.groupDropdown.classList.contains('open');
+  }
+
+  function openDropdown() {
+    if (!elements.groupDropdown || !elements.groupSelectMenu || !elements.groupSelectTrigger) return;
+    elements.groupDropdown.classList.add('open');
+    elements.groupSelectMenu.classList.remove('hidden');
+    elements.groupSelectTrigger.setAttribute('aria-expanded', 'true');
+
+    // Keep selected item visible inside scrollable list without altering dropdown position
+    const selectedItem = elements.groupSelectMenu.querySelector('.custom-select-option.selected');
+    if (selectedItem) {
+      selectedItem.scrollIntoView({ block: 'nearest' });
+    }
+  }
+
+  function closeDropdown() {
+    if (!elements.groupDropdown || !elements.groupSelectMenu || !elements.groupSelectTrigger) return;
+    elements.groupDropdown.classList.remove('open');
+    elements.groupSelectMenu.classList.add('hidden');
+    elements.groupSelectTrigger.setAttribute('aria-expanded', 'false');
+  }
+
+  function toggleDropdown() {
+    if (isDropdownOpen()) {
+      closeDropdown();
+    } else {
+      openDropdown();
+    }
+  }
+
+  function selectGroup(value) {
+    state.selectedGroup = value || 'all';
+    updateDropdownSelectionUI();
+    render();
+  }
+
+  function updateDropdownSelectionUI() {
+    const isDwcs = state.currentTab === 'dwcs';
+    const allLabel = isDwcs ? 'All Seasons' : 'All Promotions';
+    const displayLabel = state.selectedGroup === 'all' ? allLabel : state.selectedGroup;
+
+    if (elements.groupSelectText) {
+      elements.groupSelectText.textContent = displayLabel;
+    }
+
+    if (elements.groupSelectMenu) {
+      const options = elements.groupSelectMenu.querySelectorAll('.custom-select-option');
+      options.forEach(opt => {
+        const val = opt.getAttribute('data-value');
+        const isSelected = val === state.selectedGroup;
+        opt.classList.toggle('selected', isSelected);
+        opt.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+        const checkEl = opt.querySelector('.custom-select-option-check');
+        if (checkEl) {
+          checkEl.textContent = isSelected ? '✓' : '';
+        }
+      });
+    }
+  }
+
   function populateGroupDropdown() {
     const isDwcs = state.currentTab === 'dwcs';
     const catData = state.data[state.currentTab] || { fighters: [], groupStats: {} };
@@ -321,21 +386,41 @@
       groups.sort((a, b) => a.localeCompare(b));
     }
 
-    // Build select options
-    const allLabel = isDwcs ? 'All Seasons' : 'All Promotions';
-    let optionsHtml = `<option value="all">${allLabel}</option>`;
-    groups.forEach(g => {
-      const selected = g === state.selectedGroup ? 'selected' : '';
-      optionsHtml += `<option value="${escapeHtml(g)}" ${selected}>${escapeHtml(g)}</option>`;
-    });
-
-    elements.groupSelect.innerHTML = optionsHtml;
-
     // Reset selection if previous group is no longer present
     if (state.selectedGroup !== 'all' && !groupsSet.has(state.selectedGroup)) {
       state.selectedGroup = 'all';
-      elements.groupSelect.value = 'all';
     }
+
+    const allLabel = isDwcs ? 'All Seasons' : 'All Promotions';
+    const items = [{ value: 'all', label: allLabel }, ...groups.map(g => ({ value: g, label: g }))];
+
+    const fragment = document.createDocumentFragment();
+    items.forEach(item => {
+      const li = document.createElement('li');
+      const isSelected = item.value === state.selectedGroup;
+      li.className = `custom-select-option${isSelected ? ' selected' : ''}`;
+      li.setAttribute('role', 'option');
+      li.setAttribute('tabindex', '-1');
+      li.setAttribute('data-value', item.value);
+      li.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+
+      const labelSpan = document.createElement('span');
+      labelSpan.textContent = item.label;
+
+      const checkSpan = document.createElement('span');
+      checkSpan.className = 'custom-select-option-check';
+      checkSpan.setAttribute('aria-hidden', 'true');
+      checkSpan.textContent = isSelected ? '✓' : '';
+
+      li.appendChild(labelSpan);
+      li.appendChild(checkSpan);
+      fragment.appendChild(li);
+    });
+
+    elements.groupSelectMenu.innerHTML = '';
+    elements.groupSelectMenu.appendChild(fragment);
+
+    updateDropdownSelectionUI();
   }
 
   // ==========================================================================
@@ -694,10 +779,10 @@
     switch (status) {
       case 'champion_active':
       case 'champion':
-        return '<span class="status-badge status-champion-active">🏆 UFC Champ / Ex-Champ (Active)</span>';
+        return '<span class="status-badge status-champion-active">🏆 UFC Champion / Ex-Champion (Active)</span>';
       case 'champion_inactive':
       case 'former_champion_released':
-        return '<span class="status-badge status-champion-inactive">🎖️ Former UFC Champ (Inactive)</span>';
+        return '<span class="status-badge status-champion-inactive">🎖️ Former UFC Champion (Inactive)</span>';
       case 'released':
         return '<span class="status-badge status-released">No Longer in UFC</span>';
       case 'active':
@@ -739,10 +824,70 @@
       render();
     });
 
-    // Group Dropdown Select
-    elements.groupSelect.addEventListener('change', (e) => {
-      state.selectedGroup = e.target.value;
-      render();
+    // Custom Group Dropdown Interactions
+    elements.groupSelectTrigger.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleDropdown();
+    });
+
+    elements.groupSelectMenu.addEventListener('click', (e) => {
+      const option = e.target.closest('.custom-select-option');
+      if (!option) return;
+      const value = option.getAttribute('data-value');
+      selectGroup(value);
+      closeDropdown();
+      elements.groupSelectTrigger.focus();
+    });
+
+    // Keyboard navigation for custom dropdown
+    elements.groupSelectTrigger.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (!isDropdownOpen()) {
+          openDropdown();
+        }
+        const targetOption = elements.groupSelectMenu.querySelector('.custom-select-option.selected') ||
+          elements.groupSelectMenu.querySelector('.custom-select-option');
+        if (targetOption) targetOption.focus();
+      }
+    });
+
+    elements.groupSelectMenu.addEventListener('keydown', (e) => {
+      const options = Array.from(elements.groupSelectMenu.querySelectorAll('.custom-select-option'));
+      const activeIndex = options.indexOf(document.activeElement);
+
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        const next = options[(activeIndex + 1) % options.length];
+        if (next) next.focus();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        const prev = options[(activeIndex - 1 + options.length) % options.length];
+        if (prev) prev.focus();
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        if (document.activeElement && document.activeElement.classList.contains('custom-select-option')) {
+          const value = document.activeElement.getAttribute('data-value');
+          selectGroup(value);
+          closeDropdown();
+          elements.groupSelectTrigger.focus();
+        }
+      }
+    });
+
+    // Close dropdown when clicking outside
+    document.addEventListener('click', (e) => {
+      if (elements.groupDropdown && !elements.groupDropdown.contains(e.target)) {
+        closeDropdown();
+      }
+    });
+
+    // Close dropdown on Escape key
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && isDropdownOpen()) {
+        closeDropdown();
+        elements.groupSelectTrigger.focus();
+      }
     });
 
     // Status Pills
@@ -782,6 +927,7 @@
   function switchTab(tabName) {
     if (state.currentTab === tabName) return;
 
+    closeDropdown();
     state.currentTab = tabName;
 
     // Toggle active tab button
@@ -802,12 +948,13 @@
   }
 
   function resetFilters() {
+    closeDropdown();
     state.searchTerm = '';
     state.selectedGroup = 'all';
     state.selectedStatus = 'all';
 
     elements.searchInput.value = '';
-    elements.groupSelect.value = 'all';
+    updateDropdownSelectionUI();
 
     elements.statusPills.forEach(p => {
       if (p.getAttribute('data-status') === 'all') {
