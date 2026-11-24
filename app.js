@@ -125,6 +125,8 @@
       elements.themeToggle.setAttribute('title', theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode');
       elements.themeToggle.setAttribute('aria-label', theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode');
     }
+    // Re-apply thermal gradient to WIN % cells after theme changes
+    refreshWinPctColors();
   }
 
   // ==========================================================================
@@ -736,12 +738,14 @@
       const tr = document.createElement('tr');
 
       // Win Rate display & formatting (Wins / (Wins + Losses + Draws))
-      let winRateHtml = '<span class="winrate-none">—</span>';
-      if (fighter.winRate !== null) {
-        let rateClass = 'winrate-mid';
-        if (fighter.winRate >= 65) rateClass = 'winrate-high';
-        else if (fighter.winRate < 40) rateClass = 'winrate-low';
-        winRateHtml = `<span class="${rateClass}">${fighter.winRate.toFixed(1)}%</span>`;
+      // Thermal gradient: 5-stop HSL interpolation, theme-aware (see getWinPctColor)
+      let winRateHtml;
+      if (fighter.winRate === null) {
+        winRateHtml = '<span class="winrate-none">—</span>';
+      } else {
+        const color = getWinPctColor(fighter.winRate);
+        const colorAttr = color ? ` style="color:${color}"` : '';
+        winRateHtml = `<span class="winrate-thermal" data-winrate="${fighter.winRate.toFixed(2)}"${colorAttr}>${fighter.winRate.toFixed(1)}%</span>`;
       }
 
       // Status Badge
@@ -789,6 +793,88 @@
       default:
         return '<span class="status-badge status-active">Active in UFC</span>';
     }
+  }
+
+  // ==========================================================================
+  // Win % Thermal Gradient (5-stop HSL interpolation, theme-aware)
+  // ==========================================================================
+
+  /**
+   * Returns a CSS color string for a given win percentage value,
+   * interpolating linearly through 5 HSL anchor stops for the active theme.
+   *
+   * Anchors (pct → [h, s, l]):
+   *   ≤35%   → Red
+   *   45%    → Orange
+   *   53.5%  → Amber/Gold
+   *   60%    → Light Green
+   *   ≥66.7% → Emerald Green
+   *
+   * @param {number|null} pct  Win percentage (0–100), or null for "—"
+   * @returns {string|null}    CSS hsl() color, or null when pct is null
+   */
+  function getWinPctColor(pct) {
+    if (pct === null || pct === undefined) return null;
+
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+
+    // [hue, saturation%, lightness%] for each anchor stop
+    const stops = isDark
+      ? [
+          [35,   [0,   85, 62]],
+          [45,   [24,  92, 58]],
+          [53.5, [45,  95, 56]],
+          [60,   [110, 68, 54]],
+          [66.7, [145, 75, 50]]
+        ]
+      : [
+          [35,   [0,   78, 44]],
+          [45,   [24,  88, 42]],
+          [53.5, [38,  92, 38]],
+          [60,   [115, 62, 33]],
+          [66.7, [145, 76, 30]]
+        ];
+
+    // Clamp to edges
+    if (pct <= stops[0][0]) {
+      const [h, s, l] = stops[0][1];
+      return `hsl(${h},${s}%,${l}%)`;
+    }
+    if (pct >= stops[stops.length - 1][0]) {
+      const [h, s, l] = stops[stops.length - 1][1];
+      return `hsl(${h},${s}%,${l}%)`;
+    }
+
+    // Find the two surrounding stops and interpolate
+    for (let i = 0; i < stops.length - 1; i++) {
+      const [pctLo, hslLo] = stops[i];
+      const [pctHi, hslHi] = stops[i + 1];
+      if (pct >= pctLo && pct <= pctHi) {
+        const t = (pct - pctLo) / (pctHi - pctLo); // 0..1
+        const h = Math.round(hslLo[0] + t * (hslHi[0] - hslLo[0]));
+        const s = +(hslLo[1] + t * (hslHi[1] - hslLo[1])).toFixed(1);
+        const lv = +(hslLo[2] + t * (hslHi[2] - hslLo[2])).toFixed(1);
+        return `hsl(${h},${s}%,${lv}%)`;
+      }
+    }
+
+    // Fallback (should never be reached)
+    return null;
+  }
+
+  /**
+   * Re-applies thermal gradient colors to all rendered WIN % cells.
+   * Called after a theme toggle so the colors stay consistent with the new theme.
+   */
+  function refreshWinPctColors() {
+    const cells = elements.tableBody
+      ? elements.tableBody.querySelectorAll('td.col-winrate [data-winrate]')
+      : [];
+    cells.forEach(span => {
+      const pct = parseFloat(span.getAttribute('data-winrate'));
+      const color = getWinPctColor(isNaN(pct) ? null : pct);
+      if (color) span.style.color = color;
+    });
   }
 
   function escapeHtml(str) {

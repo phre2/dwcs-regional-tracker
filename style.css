@@ -940,21 +940,15 @@ th[data-sort="desc"] .sort-icon::after {
   border: 1px solid var(--status-released-border);
 }
 
-/* Win Rate Highlighting */
-.winrate-high {
-  color: #10b981;
-}
-
-.winrate-mid {
-  color: var(--text-main);
-}
-
-.winrate-low {
-  color: #ef4444;
+/* Win Rate — thermal gradient (color applied inline via JS, theme-aware) */
+.winrate-thermal {
+  font-weight: 600;
+  /* color set dynamically by getWinPctColor() in app.js */
 }
 
 .winrate-none {
   color: var(--text-faint);
+  font-weight: 600;
 }
 
 /* ==========================================================================
