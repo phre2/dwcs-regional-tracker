@@ -3,11 +3,17 @@
  * Modern Interactive Web Application
  */
 
+// Community & Contributors Configuration (Edit here to update the footer)
+const COMMUNITY_SHEET_URL = "https://docs.google.com/spreadsheets/d/1oXsW-hUrdzHqYaIGYyDUzhkQaXLMEkqKayUXblVkoXk/edit?usp=drivesdk";
+const CONTRIBUTORS = []; // e.g. [{ handle: "@username", url: "https://x.com/username" }]
+
 (function () {
   'use strict';
 
   // API Endpoint
   const DATA_API_URL = 'https://script.google.com/macros/s/AKfycbx5G9K9ymNO27q7GolyO4nen8QoDkYV9RMUHjbPz4EJ0TToJyVpwQnQSdar-gqgLnMa/exec';
+
+  const VALID_SORT_COLUMNS = ['name', 'group', 'wins', 'losses', 'draws', 'nc', 'winRate', 'method', 'status'];
 
   // Application State
   const state = {
@@ -47,7 +53,6 @@
     elements.themeToggle = document.getElementById('theme-toggle');
     elements.themeIcon = document.getElementById('theme-icon');
     elements.updateText = document.getElementById('update-text');
-    elements.currentYear = document.getElementById('current-year');
 
     // Tabs
     elements.tabRegional = document.getElementById('tab-regional');
@@ -97,6 +102,35 @@
     elements.thGroupLabel = document.getElementById('th-group-label');
     elements.thMethod = document.getElementById('th-method');
     elements.thHeaders = document.querySelectorAll('.data-table th.sortable');
+
+    // Contextual Chart Triggers & Modal
+    elements.chartPrimaryBtn = document.getElementById('chart-primary-btn');
+    elements.chartSecondaryBtn = document.getElementById('chart-secondary-btn');
+    elements.chartModal = document.getElementById('chart-modal');
+    elements.chartModalClose = document.getElementById('chart-modal-close');
+    elements.chartModeCompare = document.getElementById('chart-mode-compare');
+    elements.chartModeSingle = document.getElementById('chart-mode-single');
+    elements.chartTitleInput = document.getElementById('chart-title-input');
+    elements.chartGroupField = document.getElementById('chart-group-field');
+    elements.chartGroupSelectLabel = document.getElementById('chart-group-select-label');
+    elements.chartGroupSelect = document.getElementById('chart-group-select');
+    elements.chartThemeBtns = document.querySelectorAll('[data-chart-theme]');
+    elements.chartSortBtns = document.querySelectorAll('[data-chart-sort]');
+    elements.chartChecklistLabel = document.getElementById('chart-checklist-label');
+    elements.chartSelectedCount = document.getElementById('chart-selected-count');
+    elements.chartSelectAll = document.getElementById('chart-select-all');
+    elements.chartDeselectAll = document.getElementById('chart-deselect-all');
+    elements.chartPresets = document.getElementById('chart-presets');
+    elements.chartPresetBtns = document.querySelectorAll('[data-preset]');
+    elements.chartChecklist = document.getElementById('chart-checklist');
+    elements.chartCanvas = document.getElementById('chart-canvas');
+    elements.chartPreviewEmpty = document.getElementById('chart-preview-empty');
+    elements.chartDimensionsHint = document.getElementById('chart-dimensions-hint');
+    elements.chartDownloadBtn = document.getElementById('chart-download-btn');
+
+    // Footer
+    elements.footerCredits = document.getElementById('footer-credits');
+    elements.communitySheetLink = document.getElementById('community-sheet-link');
   }
 
   // ==========================================================================
@@ -240,6 +274,9 @@
     // Update Last Updated Timestamp
     updateTimestampDisplay(state.updatedAt);
 
+    // Apply shareable URL query parameters if present
+    applyUrlParams();
+
     // Populate Group Select options for current tab
     populateGroupDropdown();
 
@@ -334,6 +371,16 @@
     state.selectedGroup = value || 'all';
     updateDropdownSelectionUI();
     render();
+    syncUrlState();
+  }
+
+  function scrollToTableTopIfNeeded() {
+    const tableContainer = elements.tableWrapper ? elements.tableWrapper.closest('.table-container') : null;
+    if (!tableContainer) return;
+    const rect = tableContainer.getBoundingClientRect();
+    if (rect.top < 12 || rect.top > window.innerHeight * 0.75) {
+      tableContainer.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
   }
 
   function updateDropdownSelectionUI() {
@@ -556,8 +603,9 @@
     // 4. Update Header Sort Indicators
     renderSortHeaders();
 
-    // 5. Update Filter Summary Bar & Reset Button
+    // 5. Update Filter Summary Bar, Reset Button & Chart Triggers
     renderFilterSummary(filteredFighters.length, allTabFighters.length);
+    renderChartTriggerButtons();
 
     // 6. Render Table Rows or Empty State
     if (filteredFighters.length === 0) {
@@ -756,13 +804,18 @@
         ? `<td class="col-method">${escapeHtml(fighter.method || '—')}</td>`
         : '';
 
+      // Clickable Promotion / Season Cell
+      const groupCell = fighter.group
+        ? `<td class="col-group"><button type="button" class="group-link" data-group="${escapeHtml(fighter.group)}" title="Filter by ${escapeHtml(fighter.group)}">${escapeHtml(fighter.group)}</button></td>`
+        : '<td class="col-group">—</td>';
+
       tr.innerHTML = `
         <td class="col-name">
           <div class="fighter-name-cell">
             <span class="fighter-name">${escapeHtml(fighter.name)}</span>
           </div>
         </td>
-        <td class="col-group">${escapeHtml(fighter.group || '—')}</td>
+        ${groupCell}
         <td class="col-stat">${fighter.wins}</td>
         <td class="col-stat">${fighter.losses}</td>
         <td class="col-stat">${fighter.draws}</td>
@@ -888,6 +941,916 @@
   }
 
   // ==========================================================================
+  // Shareable URL State (Query Parameters)
+  // ==========================================================================
+
+  function syncTabUI() {
+    if (state.currentTab === 'regional') {
+      elements.tabRegional.classList.add('active');
+      elements.tabDwcs.classList.remove('active');
+    } else {
+      elements.tabDwcs.classList.add('active');
+      elements.tabRegional.classList.remove('active');
+    }
+  }
+
+  function syncStatusPillUI() {
+    elements.statusPills.forEach(p => {
+      p.classList.toggle('active', p.getAttribute('data-status') === state.selectedStatus);
+    });
+  }
+
+  function normalizeStatusParam(rawStatus) {
+    if (!rawStatus) return null;
+    const val = rawStatus.trim().toLowerCase();
+    if (val === 'all') return 'all';
+    if (val === 'active') return 'active';
+    if (val === 'champion' || val === 'champion_active') return 'champion_active';
+    if (val === 'former_champion' || val === 'former_champion_released' || val === 'champion_inactive') return 'champion_inactive';
+    if (val === 'released') return 'released';
+    return null;
+  }
+
+  function normalizeSortParam(rawSort, tab) {
+    if (!rawSort) return null;
+    const lowered = rawSort.trim().toLowerCase();
+    const match = VALID_SORT_COLUMNS.find(col => col.toLowerCase() === lowered);
+    if (!match) return null;
+    if (match === 'method' && tab !== 'dwcs') return 'wins';
+    return match;
+  }
+
+  function applyUrlParams() {
+    const params = new URLSearchParams(window.location.search);
+    if (!params.toString()) return;
+
+    const tabParam = (params.get('tab') || '').trim().toLowerCase();
+    if (tabParam === 'dwcs') {
+      state.currentTab = 'dwcs';
+    } else if (tabParam === 'regional' || tabParam === 'regionals') {
+      state.currentTab = 'regional';
+    }
+    syncTabUI();
+
+    const promoParam = params.get('promo') ?? params.get('group') ?? params.get('season');
+    if (promoParam !== null && promoParam.trim() !== '') {
+      state.selectedGroup = promoParam.trim();
+    }
+
+    const statusParam = normalizeStatusParam(params.get('status'));
+    if (statusParam) {
+      state.selectedStatus = statusParam;
+      syncStatusPillUI();
+    }
+
+    const searchParam = params.get('search') ?? params.get('q');
+    if (searchParam !== null) {
+      state.searchTerm = searchParam.trim();
+      if (elements.searchInput) {
+        elements.searchInput.value = state.searchTerm;
+      }
+    }
+
+    const sortParam = normalizeSortParam(params.get('sort'), state.currentTab);
+    if (sortParam) {
+      state.sortColumn = sortParam;
+    }
+
+    const dirParam = (params.get('dir') || '').trim().toLowerCase();
+    if (dirParam === 'asc' || dirParam === 'desc') {
+      state.sortDirection = dirParam;
+    }
+  }
+
+  function syncUrlState() {
+    if (!window.history || typeof window.history.replaceState !== 'function') return;
+
+    const params = new URLSearchParams();
+    params.set('tab', state.currentTab === 'dwcs' ? 'dwcs' : 'regionals');
+
+    if (state.selectedGroup && state.selectedGroup !== 'all') {
+      params.set('promo', state.selectedGroup);
+    }
+    if (state.selectedStatus && state.selectedStatus !== 'all') {
+      params.set('status', state.selectedStatus);
+    }
+    if (state.searchTerm) {
+      params.set('search', state.searchTerm);
+    }
+    params.set('sort', state.sortColumn);
+    params.set('dir', state.sortDirection);
+
+    const query = params.toString();
+    const newUrl = `${window.location.pathname}${query ? '?' + query : ''}${window.location.hash || ''}`;
+    window.history.replaceState(null, '', newUrl);
+  }
+
+  // ==========================================================================
+  // Contextual Chart Generator Modal & HTML5 Canvas Renderer
+  // ==========================================================================
+
+  const chartState = {
+    isOpen: false,
+    mode: 'compare', // 'compare' | 'single'
+    theme: 'editorial', // 'editorial' | 'amoled'
+    sortBy: 'winPct', // 'winPct' | 'wins'
+    selectedGroup: '',
+    checkedGroups: new Set(),
+    checkedFighters: new Set(),
+    titleManuallyEdited: false
+  };
+
+  function renderChartTriggerButtons() {
+    if (!elements.chartPrimaryBtn || !elements.chartSecondaryBtn) return;
+
+    const isDwcs = state.currentTab === 'dwcs';
+    if (state.selectedGroup === 'all') {
+      const label = isDwcs ? '📊 Compare Seasons' : '📊 Compare Promotions';
+      elements.chartPrimaryBtn.textContent = label;
+      elements.chartPrimaryBtn.title = label;
+      elements.chartPrimaryBtn.dataset.openMode = 'compare';
+      elements.chartSecondaryBtn.classList.add('hidden');
+    } else {
+      const label = `📊 Chart ${state.selectedGroup}`;
+      elements.chartPrimaryBtn.textContent = label;
+      elements.chartPrimaryBtn.title = label;
+      elements.chartPrimaryBtn.dataset.openMode = 'single';
+      elements.chartSecondaryBtn.classList.remove('hidden');
+    }
+  }
+
+  function parseWinPctNumber(val, wins, losses, draws) {
+    if (val !== null && val !== undefined && val !== '') {
+      const parsed = parseFloat(String(val).replace('%', '').replace(',', '.').trim());
+      if (!isNaN(parsed)) return parsed;
+    }
+    const total = wins + losses + draws;
+    return total > 0 ? (wins / total) * 100 : null;
+  }
+
+  function getSortedGroupNames(tab) {
+    const isDwcs = tab === 'dwcs';
+    const catData = state.data[tab] || { fighters: [], groupStats: {} };
+    const groupsSet = new Set(Object.keys(catData.groupStats || {}));
+    (catData.fighters || []).forEach(f => {
+      if (f.group) groupsSet.add(f.group);
+    });
+    const groups = Array.from(groupsSet);
+
+    if (isDwcs) {
+      groups.sort((a, b) => {
+        const numA = parseInt(a.replace(/\D/g, ''), 10) || 999;
+        const numB = parseInt(b.replace(/\D/g, ''), 10) || 999;
+        if (numA !== numB) return numA - numB;
+        return a.localeCompare(b);
+      });
+    } else {
+      groups.sort((a, b) => a.localeCompare(b));
+    }
+    return groups;
+  }
+
+  function getCompareGroupItems() {
+    const catData = state.data[state.currentTab] || { fighters: [], groupStats: {} };
+    const fighters = catData.fighters || [];
+    const groupStats = catData.groupStats || {};
+    const groupNames = getSortedGroupNames(state.currentTab);
+
+    const fightersByGroup = {};
+    fighters.forEach(f => {
+      if (!f.group) return;
+      if (!fightersByGroup[f.group]) fightersByGroup[f.group] = [];
+      fightersByGroup[f.group].push(f);
+    });
+
+    const items = groupNames.map(name => {
+      const groupFighters = fightersByGroup[name] || [];
+      const gs = groupStats[name];
+      let wins = 0;
+      let losses = 0;
+      let draws = 0;
+      let nc = 0;
+      let winPct = null;
+
+      if (gs) {
+        wins = Number(gs.wins) || 0;
+        losses = Number(gs.losses) || 0;
+        draws = Number(gs.draws) || 0;
+        nc = Number(gs.nc) || 0;
+        winPct = parseWinPctNumber(gs.winPct, wins, losses, draws);
+      } else {
+        groupFighters.forEach(f => {
+          wins += f.wins;
+          losses += f.losses;
+          draws += f.draws;
+          nc += f.nc;
+        });
+        winPct = parseWinPctNumber(null, wins, losses, draws);
+      }
+
+      return {
+        name,
+        wins,
+        losses,
+        draws,
+        nc,
+        fighterCount: groupFighters.length,
+        winPct
+      };
+    });
+
+    items.sort((a, b) => {
+      if (chartState.sortBy === 'wins') {
+        if (b.wins !== a.wins) return b.wins - a.wins;
+        const pctA = a.winPct ?? -1;
+        const pctB = b.winPct ?? -1;
+        if (pctB !== pctA) return pctB - pctA;
+      } else {
+        const pctA = a.winPct ?? -1;
+        const pctB = b.winPct ?? -1;
+        if (pctB !== pctA) return pctB - pctA;
+        if (b.wins !== a.wins) return b.wins - a.wins;
+      }
+      return a.name.localeCompare(b.name);
+    });
+
+    return items;
+  }
+
+  function getSingleGroupFighters(groupName) {
+    const catData = state.data[state.currentTab] || { fighters: [] };
+    const list = [];
+    (catData.fighters || []).forEach((f, idx) => {
+      if (f.group === groupName) {
+        list.push({
+          ...f,
+          key: `${idx}::${f.name}`,
+          isChampion: f.status === 'champion_active' || f.status === 'champion' || f.status === 'champion_inactive' || f.status === 'former_champion_released'
+        });
+      }
+    });
+
+    list.sort((a, b) => {
+      if (chartState.sortBy === 'wins') {
+        if (b.wins !== a.wins) return b.wins - a.wins;
+        const pctA = a.winRate ?? -1;
+        const pctB = b.winRate ?? -1;
+        if (pctB !== pctA) return pctB - pctA;
+      } else {
+        const pctA = a.winRate ?? -1;
+        const pctB = b.winRate ?? -1;
+        if (pctB !== pctA) return pctB - pctA;
+        if (b.wins !== a.wins) return b.wins - a.wins;
+      }
+      return a.name.localeCompare(b.name);
+    });
+
+    return list;
+  }
+
+  function getDefaultChartTitle() {
+    const isDwcs = state.currentTab === 'dwcs';
+    if (chartState.mode === 'compare') {
+      return isDwcs
+        ? 'DWCS Contract Winners — UFC Performance by Season'
+        : 'Regional Champions — UFC Performance by Promotion';
+    }
+    const groupName = chartState.selectedGroup || (isDwcs ? 'DWCS Season' : 'Promotion');
+    return isDwcs
+      ? `DWCS ${groupName} — Fighter UFC Records`
+      : `${groupName} Champions — Fighter UFC Records`;
+  }
+
+  function populateChartGroupSelect() {
+    if (!elements.chartGroupSelect) return;
+    const groups = getSortedGroupNames(state.currentTab);
+    elements.chartGroupSelect.innerHTML = '';
+
+    groups.forEach(g => {
+      const opt = document.createElement('option');
+      opt.value = g;
+      opt.textContent = g;
+      elements.chartGroupSelect.appendChild(opt);
+    });
+
+    if (!chartState.selectedGroup || !groups.includes(chartState.selectedGroup)) {
+      chartState.selectedGroup = (state.selectedGroup !== 'all' && groups.includes(state.selectedGroup))
+        ? state.selectedGroup
+        : (groups[0] || '');
+    }
+    elements.chartGroupSelect.value = chartState.selectedGroup;
+  }
+
+  function resetChartChecksForCurrentMode() {
+    if (chartState.mode === 'compare') {
+      const items = getCompareGroupItems();
+      chartState.checkedGroups = new Set(items.map(i => i.name));
+    } else {
+      const fighters = getSingleGroupFighters(chartState.selectedGroup);
+      chartState.checkedFighters = new Set(fighters.map(f => f.key));
+    }
+  }
+
+  function updateChartModalChrome() {
+    const isDwcs = state.currentTab === 'dwcs';
+    const isCompare = chartState.mode === 'compare';
+
+    if (elements.chartModeCompare) {
+      elements.chartModeCompare.textContent = isDwcs ? 'Compare Seasons' : 'Compare Promotions';
+      elements.chartModeCompare.classList.toggle('active', isCompare);
+      elements.chartModeCompare.setAttribute('aria-selected', isCompare ? 'true' : 'false');
+    }
+
+    if (elements.chartModeSingle) {
+      elements.chartModeSingle.textContent = isDwcs ? 'Single Season Fighters' : 'Single Promotion Fighters';
+      elements.chartModeSingle.classList.toggle('active', !isCompare);
+      elements.chartModeSingle.setAttribute('aria-selected', !isCompare ? 'true' : 'false');
+    }
+
+    if (elements.chartGroupField) {
+      elements.chartGroupField.classList.toggle('hidden', isCompare);
+    }
+    if (elements.chartGroupSelectLabel) {
+      elements.chartGroupSelectLabel.textContent = isDwcs ? 'Season' : 'Promotion';
+    }
+    if (elements.chartPresets) {
+      elements.chartPresets.classList.toggle('hidden', !isCompare);
+    }
+
+    elements.chartThemeBtns.forEach(btn => {
+      btn.classList.toggle('active', btn.getAttribute('data-chart-theme') === chartState.theme);
+    });
+    elements.chartSortBtns.forEach(btn => {
+      btn.classList.toggle('active', btn.getAttribute('data-chart-sort') === chartState.sortBy);
+    });
+
+    if (!chartState.titleManuallyEdited && elements.chartTitleInput) {
+      elements.chartTitleInput.value = getDefaultChartTitle();
+    }
+  }
+
+  function renderChartChecklist() {
+    if (!elements.chartChecklist) return;
+    const isCompare = chartState.mode === 'compare';
+    const isDwcs = state.currentTab === 'dwcs';
+
+    elements.chartChecklist.innerHTML = '';
+    const fragment = document.createDocumentFragment();
+
+    let totalItems = 0;
+    let selectedItems = 0;
+
+    if (isCompare) {
+      const items = getCompareGroupItems();
+      totalItems = items.length;
+      items.forEach(item => {
+        const checked = chartState.checkedGroups.has(item.name);
+        if (checked) selectedItems++;
+
+        const label = document.createElement('label');
+        label.className = 'chart-check-item';
+
+        const left = document.createElement('span');
+        left.className = 'chart-check-left';
+
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = checked;
+        cb.dataset.itemKey = item.name;
+
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'chart-check-name';
+        nameSpan.textContent = item.name;
+
+        left.appendChild(cb);
+        left.appendChild(nameSpan);
+
+        const meta = document.createElement('span');
+        meta.className = 'chart-check-meta';
+        const pctStr = item.winPct !== null ? `${item.winPct.toFixed(1)}%` : '—';
+        meta.textContent = `${item.wins}W · ${item.fighterCount}F · ${pctStr}`;
+
+        label.appendChild(left);
+        label.appendChild(meta);
+        fragment.appendChild(label);
+      });
+    } else {
+      const fighters = getSingleGroupFighters(chartState.selectedGroup);
+      totalItems = fighters.length;
+      fighters.forEach(f => {
+        const checked = chartState.checkedFighters.has(f.key);
+        if (checked) selectedItems++;
+
+        const label = document.createElement('label');
+        label.className = 'chart-check-item';
+
+        const left = document.createElement('span');
+        left.className = 'chart-check-left';
+
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = checked;
+        cb.dataset.itemKey = f.key;
+
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'chart-check-name';
+        nameSpan.textContent = f.isChampion ? `🏆 ${f.name}` : f.name;
+
+        left.appendChild(cb);
+        left.appendChild(nameSpan);
+
+        const meta = document.createElement('span');
+        meta.className = 'chart-check-meta';
+        const pctStr = f.winRate !== null ? `${f.winRate.toFixed(1)}%` : '—';
+        meta.textContent = `${f.wins}-${f.losses}-${f.draws} · ${pctStr}`;
+
+        label.appendChild(left);
+        label.appendChild(meta);
+        fragment.appendChild(label);
+      });
+    }
+
+    elements.chartChecklist.appendChild(fragment);
+
+    if (elements.chartChecklistLabel) {
+      const titleText = isCompare
+        ? (isDwcs ? 'Select Seasons' : 'Select Promotions')
+        : 'Select Fighters';
+      elements.chartChecklistLabel.innerHTML = `${titleText} <span class="chart-selected-badge" id="chart-selected-count">${selectedItems}/${totalItems}</span>`;
+    }
+  }
+
+  function openChartModal(mode) {
+    if (!elements.chartModal) return;
+
+    chartState.isOpen = true;
+    chartState.mode = mode || (state.selectedGroup !== 'all' ? 'single' : 'compare');
+    chartState.titleManuallyEdited = false;
+
+    const groups = getSortedGroupNames(state.currentTab);
+    if (state.selectedGroup !== 'all' && groups.includes(state.selectedGroup)) {
+      chartState.selectedGroup = state.selectedGroup;
+    } else {
+      chartState.selectedGroup = groups[0] || '';
+    }
+
+    populateChartGroupSelect();
+    resetChartChecksForCurrentMode();
+    updateChartModalChrome();
+    renderChartChecklist();
+    renderChartCanvas();
+
+    elements.chartModal.classList.remove('hidden');
+    document.body.classList.add('modal-open');
+  }
+
+  function closeChartModal() {
+    if (!elements.chartModal) return;
+    chartState.isOpen = false;
+    elements.chartModal.classList.add('hidden');
+    document.body.classList.remove('modal-open');
+  }
+
+  function setChartMode(mode) {
+    if (chartState.mode === mode) return;
+    chartState.mode = mode;
+    chartState.titleManuallyEdited = false;
+    populateChartGroupSelect();
+    resetChartChecksForCurrentMode();
+    updateChartModalChrome();
+    renderChartChecklist();
+    renderChartCanvas();
+  }
+
+  function applyChartPreset(preset) {
+    if (chartState.mode !== 'compare') return;
+    const items = getCompareGroupItems();
+    const nextSet = new Set();
+
+    items.forEach(item => {
+      if (preset === 'min30wins' && item.wins >= 30) {
+        nextSet.add(item.name);
+      } else if (preset === 'min20fighters' && item.fighterCount >= 20) {
+        nextSet.add(item.name);
+      }
+    });
+
+    chartState.checkedGroups = nextSet;
+    renderChartChecklist();
+    renderChartCanvas();
+  }
+
+  function formatChartFooterDate(isoString) {
+    try {
+      const date = isoString ? new Date(isoString) : new Date();
+      if (isNaN(date.getTime())) return new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+      return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    } catch (e) {
+      return new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    }
+  }
+
+  function drawRoundedRect(ctx, x, y, width, height, radius) {
+    const r = Math.min(radius, width / 2, height / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + width - r, y);
+    ctx.quadraticCurveTo(x + width, y, x + width, y + r);
+    ctx.lineTo(x + width, y + height - r);
+    ctx.quadraticCurveTo(x + width, y + height, x + width - r, y + height);
+    ctx.lineTo(x + r, y + height);
+    ctx.quadraticCurveTo(x, y + height, x, y + height - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+
+  function wrapCanvasText(ctx, text, maxWidth) {
+    const words = String(text || '').split(/\s+/).filter(Boolean);
+    if (words.length === 0) return [''];
+    const lines = [];
+    let current = words[0];
+
+    for (let i = 1; i < words.length; i++) {
+      const candidate = `${current} ${words[i]}`;
+      if (ctx.measureText(candidate).width <= maxWidth) {
+        current = candidate;
+      } else {
+        lines.push(current);
+        current = words[i];
+      }
+    }
+    lines.push(current);
+    return lines;
+  }
+
+  function truncateCanvasText(ctx, text, maxWidth) {
+    if (ctx.measureText(text).width <= maxWidth) return text;
+    let trimmed = text;
+    while (trimmed.length > 1 && ctx.measureText(`${trimmed}…`).width > maxWidth) {
+      trimmed = trimmed.slice(0, -1);
+    }
+    return `${trimmed}…`;
+  }
+
+  function interpolateRgbString(rgbLo, rgbHi, t) {
+    const clamped = Math.max(0, Math.min(1, t));
+    const r = Math.round(rgbLo[0] + clamped * (rgbHi[0] - rgbLo[0]));
+    const g = Math.round(rgbLo[1] + clamped * (rgbHi[1] - rgbLo[1]));
+    const b = Math.round(rgbLo[2] + clamped * (rgbHi[2] - rgbLo[2]));
+    return `rgb(${r}, ${g}, ${b})`;
+  }
+
+  function renderChartCanvas() {
+    const canvas = elements.chartCanvas;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const isCompare = chartState.mode === 'compare';
+    const isDwcs = state.currentTab === 'dwcs';
+    const isEditorial = chartState.theme === 'editorial';
+
+    let rows = [];
+    if (isCompare) {
+      rows = getCompareGroupItems().filter(item => chartState.checkedGroups.has(item.name));
+    } else {
+      rows = getSingleGroupFighters(chartState.selectedGroup)
+        .filter(f => chartState.checkedFighters.has(f.key))
+        .map(f => ({
+          name: f.isChampion ? `🏆 ${f.name}` : f.name,
+          wins: f.wins,
+          losses: f.losses,
+          draws: f.draws,
+          nc: f.nc,
+          winPct: f.winRate
+        }));
+    }
+
+    if (rows.length === 0) {
+      canvas.classList.add('hidden');
+      if (elements.chartPreviewEmpty) elements.chartPreviewEmpty.classList.remove('hidden');
+      if (elements.chartDownloadBtn) elements.chartDownloadBtn.disabled = true;
+      if (elements.chartDimensionsHint) elements.chartDimensionsHint.textContent = '';
+      return;
+    }
+
+    canvas.classList.remove('hidden');
+    if (elements.chartPreviewEmpty) elements.chartPreviewEmpty.classList.add('hidden');
+    if (elements.chartDownloadBtn) elements.chartDownloadBtn.disabled = false;
+
+    const palette = isEditorial
+      ? {
+          bg: '#ffffff',
+          title: '#111827',
+          subtitle: '#6b7280',
+          headerText: '#4b5563',
+          rowText: '#111827',
+          rowSubText: '#6b7280',
+          rowAltBg: '#f9fafb',
+          divider: '#e5e7eb',
+          headerBorder: '#d1d5db',
+          trackBg: '#e5e7eb',
+          barFill: '#1f77b4',
+          pctText: '#111827',
+          heatLow: [239, 246, 255],
+          heatHigh: [31, 119, 180],
+          heatBorder: 'rgba(31, 119, 180, 0.2)',
+          heatTextDark: '#111827',
+          heatTextLight: '#ffffff',
+          footerText: '#6b7280'
+        }
+      : {
+          bg: '#000000',
+          title: '#f5f5f5',
+          subtitle: '#a3a3a3',
+          headerText: '#a3a3a3',
+          rowText: '#f5f5f5',
+          rowSubText: '#a3a3a3',
+          rowAltBg: '#0a0a0a',
+          divider: '#1f1f1f',
+          headerBorder: '#2e2e2e',
+          trackBg: '#1c1c1c',
+          barFill: '#1f77b4',
+          pctText: '#f5f5f5',
+          heatLow: [15, 31, 48],
+          heatHigh: [31, 119, 180],
+          heatBorder: 'rgba(96, 165, 250, 0.22)',
+          heatTextDark: '#f5f5f5',
+          heatTextLight: '#ffffff',
+          footerText: '#737373'
+        };
+
+    const fontStack = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+    const scale = 2;
+    const width = 860;
+    const padX = 36;
+    const topPad = 28;
+    const rowHeight = 36;
+    const colHeaderHeight = 32;
+    const bottomFooterHeight = 48;
+
+    const rawTitle = (elements.chartTitleInput && elements.chartTitleInput.value.trim()) || getDefaultChartTitle();
+    ctx.font = `800 21px ${fontStack}`;
+    const titleLines = wrapCanvasText(ctx, rawTitle, width - padX * 2);
+    const titleLineHeight = 27;
+    const titleBlockHeight = titleLines.length * titleLineHeight;
+
+    const sortLabel = chartState.sortBy === 'wins' ? 'UFC Wins' : 'UFC Win %';
+    const subtitleText = isCompare
+      ? `${isDwcs ? 'Contender Series' : 'Regional Champions'} · ${rows.length} ${isDwcs ? 'Seasons' : 'Organizations'} · Sorted by ${sortLabel}`
+      : `${rows.length} ${rows.length === 1 ? 'Fighter' : 'Fighters'} · Sorted by ${sortLabel}`;
+    const subtitleBlockHeight = 26;
+
+    const topHeaderHeight = topPad + titleBlockHeight + subtitleBlockHeight + colHeaderHeight;
+    const totalHeight = topHeaderHeight + (rows.length * rowHeight) + bottomFooterHeight;
+
+    canvas.width = width * scale;
+    canvas.height = totalHeight * scale;
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+
+    if (elements.chartDimensionsHint) {
+      elements.chartDimensionsHint.textContent = `${canvas.width} × ${canvas.height} px`;
+    }
+
+    // Background
+    ctx.fillStyle = palette.bg;
+    ctx.fillRect(0, 0, width, totalHeight);
+
+    // Title
+    ctx.fillStyle = palette.title;
+    ctx.font = `800 21px ${fontStack}`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    titleLines.forEach((line, idx) => {
+      ctx.fillText(line, padX, topPad + idx * titleLineHeight);
+    });
+
+    // Subtitle
+    ctx.fillStyle = palette.subtitle;
+    ctx.font = `500 13px ${fontStack}`;
+    ctx.fillText(subtitleText, padX, topPad + titleBlockHeight + 4);
+
+    // Measure column 1 width dynamically
+    const col1Header = isCompare ? (isDwcs ? 'DWCS Season' : 'Organization') : 'Fighter';
+    ctx.font = `${isCompare ? '700' : '600'} 13.5px ${fontStack}`;
+    let maxLabelWidth = ctx.measureText(col1Header).width;
+    rows.forEach(r => {
+      const w = ctx.measureText(r.name).width;
+      if (w > maxLabelWidth) maxLabelWidth = w;
+    });
+    const col1W = Math.min(265, Math.max(175, Math.ceil(maxLabelWidth + 10)));
+    const col1RightX = padX + col1W;
+    const colGap = 18;
+    const col2X = col1RightX + colGap;
+    const col2W = isCompare ? 96 : 134;
+    const col3X = col2X + col2W + colGap;
+    const pctTextReserve = 62;
+    const barMaxW = Math.max(180, (width - padX) - col3X - pctTextReserve);
+
+    // Column Headers
+    const headerY = topPad + titleBlockHeight + subtitleBlockHeight;
+    const headerCenterY = headerY + colHeaderHeight / 2;
+
+    ctx.fillStyle = palette.headerText;
+    ctx.font = `700 11.5px ${fontStack}`;
+    ctx.textBaseline = 'middle';
+
+    ctx.textAlign = 'right';
+    ctx.fillText(col1Header.toUpperCase(), col1RightX, headerCenterY);
+
+    ctx.textAlign = 'center';
+    ctx.fillText(isCompare ? 'UFC WINS' : 'UFC RECORD', col2X + col2W / 2, headerCenterY);
+
+    ctx.textAlign = 'left';
+    ctx.fillText('UFC WIN %', col3X, headerCenterY);
+
+    ctx.strokeStyle = palette.headerBorder;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(padX, topHeaderHeight);
+    ctx.lineTo(width - padX, topHeaderHeight);
+    ctx.stroke();
+
+    // Compute heatmap max
+    const maxWins = rows.reduce((max, r) => (r.wins > max ? r.wins : max), 0);
+
+    // Render Rows
+    rows.forEach((row, idx) => {
+      const rowY = topHeaderHeight + idx * rowHeight;
+      const rowCenterY = rowY + rowHeight / 2;
+
+      if (idx % 2 === 1) {
+        ctx.fillStyle = palette.rowAltBg;
+        ctx.fillRect(padX, rowY, width - padX * 2, rowHeight);
+      }
+
+      // Row divider
+      ctx.strokeStyle = palette.divider;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(padX, rowY + rowHeight);
+      ctx.lineTo(width - padX, rowY + rowHeight);
+      ctx.stroke();
+
+      // Column 1: Right-aligned label
+      ctx.fillStyle = palette.rowText;
+      ctx.font = `${isCompare ? '700' : '600'} 13.5px ${fontStack}`;
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'middle';
+      const displayName = truncateCanvasText(ctx, row.name, col1W);
+      ctx.fillText(displayName, col1RightX, rowCenterY);
+
+      // Column 2: Heatmap cell
+      const heatT = maxWins > 0 ? row.wins / maxWins : 0;
+      const cellX = col2X + 2;
+      const cellY = rowY + 5;
+      const cellW = col2W - 4;
+      const cellH = rowHeight - 10;
+
+      ctx.fillStyle = interpolateRgbString(palette.heatLow, palette.heatHigh, heatT);
+      drawRoundedRect(ctx, cellX, cellY, cellW, cellH, 5);
+      ctx.fill();
+
+      ctx.strokeStyle = palette.heatBorder;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      const useWhiteHeatText = isEditorial ? heatT >= 0.52 : true;
+      ctx.fillStyle = useWhiteHeatText ? palette.heatTextLight : palette.heatTextDark;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      if (isCompare) {
+        ctx.font = `700 13.5px ${fontStack}`;
+        ctx.fillText(String(row.wins), col2X + col2W / 2, rowCenterY);
+      } else {
+        const hasNc = row.nc > 0;
+        const recordStr = hasNc
+          ? `${row.wins}-${row.losses}-${row.draws} (${row.nc} NC)`
+          : `${row.wins}-${row.losses}-${row.draws}`;
+        ctx.font = `700 ${hasNc ? '11.5px' : '13px'} ${fontStack}`;
+        ctx.fillText(recordStr, col2X + col2W / 2, rowCenterY);
+      }
+
+      // Column 3: Horizontal Progress Bar + Value after blue fill
+      const barY = rowY + 8;
+      const barH = rowHeight - 16;
+
+      ctx.fillStyle = palette.trackBg;
+      drawRoundedRect(ctx, col3X, barY, barMaxW, barH, 4);
+      ctx.fill();
+
+      if (row.winPct !== null && !isNaN(row.winPct)) {
+        const clampedPct = Math.max(0, Math.min(100, row.winPct));
+        const fillW = (clampedPct / 100) * barMaxW;
+        if (fillW > 0) {
+          ctx.fillStyle = palette.barFill;
+          drawRoundedRect(ctx, col3X, barY, Math.max(4, fillW), barH, 4);
+          ctx.fill();
+        }
+
+        ctx.fillStyle = palette.pctText;
+        ctx.font = `700 13px ${fontStack}`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`${row.winPct.toFixed(1)}%`, col3X + fillW + 8, rowCenterY);
+      } else {
+        ctx.fillStyle = palette.rowSubText;
+        ctx.font = `600 13px ${fontStack}`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('—', col3X + 8, rowCenterY);
+      }
+    });
+
+    // Footer Divider + Attribution Line
+    const footerStartY = topHeaderHeight + rows.length * rowHeight;
+    ctx.strokeStyle = palette.headerBorder;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(padX, footerStartY + 14);
+    ctx.lineTo(width - padX, footerStartY + 14);
+    ctx.stroke();
+
+    const formattedDate = formatChartFooterDate(state.updatedAt);
+    const footerText = `Data collected by: @phre  ||  phre2.github.io/dwcs-regional-tracker  ||  Data as of ${formattedDate}`;
+    ctx.fillStyle = palette.footerText;
+    ctx.font = `italic 11.5px ${fontStack}`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(footerText, padX, footerStartY + 32);
+  }
+
+  function downloadChartPng() {
+    const canvas = elements.chartCanvas;
+    if (!canvas || canvas.classList.contains('hidden')) return;
+
+    const slugSource = chartState.mode === 'compare'
+      ? (state.currentTab === 'dwcs' ? 'dwcs-seasons' : 'regional-promotions')
+      : (chartState.selectedGroup || 'fighters');
+    const slug = slugSource.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const filename = `ufc-tracker-${slug || 'chart'}.png`;
+
+    if (typeof canvas.toBlob === 'function') {
+      canvas.toBlob((blob) => {
+        if (!blob) return;
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }, 'image/png');
+    } else {
+      const link = document.createElement('a');
+      link.href = canvas.toDataURL('image/png');
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
+  }
+
+  // ==========================================================================
+  // Contributors & Community Footer
+  // ==========================================================================
+
+  function isSafeHttpUrl(url) {
+    return typeof url === 'string' && /^https?:\/\//i.test(url.trim());
+  }
+
+  function renderFooter() {
+    if (elements.footerCredits) {
+      let html = 'Data collected &amp; maintained by <a href="https://x.com/phre" target="_blank" rel="noopener noreferrer" class="footer-link">@phre</a>';
+
+      if (Array.isArray(CONTRIBUTORS) && CONTRIBUTORS.length > 0) {
+        const validContributors = CONTRIBUTORS
+          .filter(c => c && typeof c.handle === 'string' && c.handle.trim() !== '')
+          .map(c => {
+            const handle = escapeHtml(c.handle.trim());
+            if (isSafeHttpUrl(c.url)) {
+              return `<a href="${escapeHtml(c.url.trim())}" target="_blank" rel="noopener noreferrer" class="footer-link">${handle}</a>`;
+            }
+            return `<span>${handle}</span>`;
+          });
+
+        if (validContributors.length > 0) {
+          html += ` &middot; Contributors: ${validContributors.join(', ')}`;
+        }
+      }
+
+      elements.footerCredits.innerHTML = html;
+    }
+
+    if (elements.communitySheetLink && isSafeHttpUrl(COMMUNITY_SHEET_URL)) {
+      elements.communitySheetLink.href = COMMUNITY_SHEET_URL.trim();
+    }
+  }
+
+  // ==========================================================================
   // Event Listeners & User Interactions
   // ==========================================================================
 
@@ -900,6 +1863,7 @@
     elements.searchInput.addEventListener('input', (e) => {
       state.searchTerm = e.target.value.trim();
       render();
+      syncUrlState();
     });
 
     // Clear Search Button
@@ -908,6 +1872,17 @@
       elements.searchInput.value = '';
       elements.searchInput.focus();
       render();
+      syncUrlState();
+    });
+
+    // Clickable Promotion / Season names inside table rows
+    elements.tableBody.addEventListener('click', (e) => {
+      const groupBtn = e.target.closest('.group-link');
+      if (!groupBtn) return;
+      const groupName = groupBtn.getAttribute('data-group');
+      if (!groupName) return;
+      selectGroup(groupName);
+      scrollToTableTopIfNeeded();
     });
 
     // Custom Group Dropdown Interactions
@@ -968,11 +1943,15 @@
       }
     });
 
-    // Close dropdown on Escape key
+    // Close dropdown or chart modal on Escape key
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && isDropdownOpen()) {
-        closeDropdown();
-        elements.groupSelectTrigger.focus();
+      if (e.key === 'Escape') {
+        if (chartState.isOpen) {
+          closeChartModal();
+        } else if (isDropdownOpen()) {
+          closeDropdown();
+          elements.groupSelectTrigger.focus();
+        }
       }
     });
 
@@ -983,6 +1962,7 @@
         pill.classList.add('active');
         state.selectedStatus = pill.getAttribute('data-status');
         render();
+        syncUrlState();
       });
     });
 
@@ -1003,8 +1983,125 @@
           state.sortDirection = (col === 'wins' || col === 'losses' || col === 'winRate' || col === 'draws' || col === 'nc') ? 'desc' : 'asc';
         }
         render();
+        syncUrlState();
       });
     });
+
+    // Chart Modal Triggers & Controls
+    if (elements.chartPrimaryBtn) {
+      elements.chartPrimaryBtn.addEventListener('click', () => {
+        const mode = elements.chartPrimaryBtn.dataset.openMode || 'compare';
+        openChartModal(mode);
+      });
+    }
+
+    if (elements.chartSecondaryBtn) {
+      elements.chartSecondaryBtn.addEventListener('click', () => {
+        openChartModal('compare');
+      });
+    }
+
+    if (elements.chartModalClose) {
+      elements.chartModalClose.addEventListener('click', closeChartModal);
+    }
+
+    if (elements.chartModal) {
+      elements.chartModal.addEventListener('click', (e) => {
+        if (e.target === elements.chartModal) {
+          closeChartModal();
+        }
+      });
+    }
+
+    if (elements.chartModeCompare) {
+      elements.chartModeCompare.addEventListener('click', () => setChartMode('compare'));
+    }
+
+    if (elements.chartModeSingle) {
+      elements.chartModeSingle.addEventListener('click', () => setChartMode('single'));
+    }
+
+    if (elements.chartTitleInput) {
+      elements.chartTitleInput.addEventListener('input', () => {
+        chartState.titleManuallyEdited = true;
+        renderChartCanvas();
+      });
+    }
+
+    if (elements.chartGroupSelect) {
+      elements.chartGroupSelect.addEventListener('change', (e) => {
+        chartState.selectedGroup = e.target.value;
+        chartState.titleManuallyEdited = false;
+        resetChartChecksForCurrentMode();
+        updateChartModalChrome();
+        renderChartChecklist();
+        renderChartCanvas();
+      });
+    }
+
+    elements.chartThemeBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        chartState.theme = btn.getAttribute('data-chart-theme') || 'editorial';
+        updateChartModalChrome();
+        renderChartCanvas();
+      });
+    });
+
+    elements.chartSortBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        chartState.sortBy = btn.getAttribute('data-chart-sort') || 'winPct';
+        updateChartModalChrome();
+        renderChartChecklist();
+        renderChartCanvas();
+      });
+    });
+
+    if (elements.chartSelectAll) {
+      elements.chartSelectAll.addEventListener('click', () => {
+        resetChartChecksForCurrentMode();
+        renderChartChecklist();
+        renderChartCanvas();
+      });
+    }
+
+    if (elements.chartDeselectAll) {
+      elements.chartDeselectAll.addEventListener('click', () => {
+        if (chartState.mode === 'compare') {
+          chartState.checkedGroups.clear();
+        } else {
+          chartState.checkedFighters.clear();
+        }
+        renderChartChecklist();
+        renderChartCanvas();
+      });
+    }
+
+    elements.chartPresetBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        applyChartPreset(btn.getAttribute('data-preset'));
+      });
+    });
+
+    if (elements.chartChecklist) {
+      elements.chartChecklist.addEventListener('change', (e) => {
+        const cb = e.target;
+        if (!cb || cb.type !== 'checkbox') return;
+        const key = cb.dataset.itemKey;
+        if (!key) return;
+        const targetSet = chartState.mode === 'compare' ? chartState.checkedGroups : chartState.checkedFighters;
+        if (cb.checked) {
+          targetSet.add(key);
+        } else {
+          targetSet.delete(key);
+        }
+        renderChartChecklist();
+        renderChartCanvas();
+      });
+    }
+
+    if (elements.chartDownloadBtn) {
+      elements.chartDownloadBtn.addEventListener('click', downloadChartPng);
+    }
 
     // Retry Button
     elements.retryBtn.addEventListener('click', fetchData);
@@ -1015,22 +2112,19 @@
 
     closeDropdown();
     state.currentTab = tabName;
-
-    // Toggle active tab button
-    if (tabName === 'regional') {
-      elements.tabRegional.classList.add('active');
-      elements.tabDwcs.classList.remove('active');
-    } else {
-      elements.tabDwcs.classList.add('active');
-      elements.tabRegional.classList.remove('active');
-    }
+    syncTabUI();
 
     // Reset group selection for the new tab
     state.selectedGroup = 'all';
+    if (tabName !== 'dwcs' && state.sortColumn === 'method') {
+      state.sortColumn = 'wins';
+      state.sortDirection = 'desc';
+    }
     populateGroupDropdown();
 
-    // Re-render
+    // Re-render & sync URL
     render();
+    syncUrlState();
   }
 
   function resetFilters() {
@@ -1041,16 +2135,10 @@
 
     elements.searchInput.value = '';
     updateDropdownSelectionUI();
-
-    elements.statusPills.forEach(p => {
-      if (p.getAttribute('data-status') === 'all') {
-        p.classList.add('active');
-      } else {
-        p.classList.remove('active');
-      }
-    });
+    syncStatusPillUI();
 
     render();
+    syncUrlState();
   }
 
   // ==========================================================================
@@ -1060,11 +2148,7 @@
   function init() {
     initElements();
     initTheme();
-
-    if (elements.currentYear) {
-      elements.currentYear.textContent = new Date().getFullYear();
-    }
-
+    renderFooter();
     initEventListeners();
     fetchData();
   }
