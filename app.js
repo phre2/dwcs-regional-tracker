@@ -1493,12 +1493,13 @@ const CONTRIBUTORS = []; // e.g. [{ handle: "@username", url: "https://x.com/use
     return `${trimmed}…`;
   }
 
-  function interpolateRgbString(rgbLo, rgbHi, t) {
-    const clamped = Math.max(0, Math.min(1, t));
-    const r = Math.round(rgbLo[0] + clamped * (rgbHi[0] - rgbLo[0]));
-    const g = Math.round(rgbLo[1] + clamped * (rgbHi[1] - rgbLo[1]));
-    const b = Math.round(rgbLo[2] + clamped * (rgbHi[2] - rgbLo[2]));
-    return `rgb(${r}, ${g}, ${b})`;
+  function drawTrackedText(ctx, text, x, y, letterSpacing) {
+    let cursorX = x;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      ctx.fillText(ch, cursorX, y);
+      cursorX += ctx.measureText(ch).width + letterSpacing;
+    }
   }
 
   function renderChartCanvas() {
@@ -1542,58 +1543,65 @@ const CONTRIBUTORS = []; // e.g. [{ handle: "@username", url: "https://x.com/use
     const palette = isEditorial
       ? {
           bg: '#ffffff',
-          title: '#111827',
-          subtitle: '#6b7280',
-          headerText: '#4b5563',
-          rowText: '#111827',
-          rowSubText: '#6b7280',
-          rowAltBg: '#f9fafb',
-          divider: '#e5e7eb',
-          headerBorder: '#d1d5db',
-          trackBg: '#e5e7eb',
-          barFill: '#1f77b4',
-          pctText: '#111827',
-          heatLow: [239, 246, 255],
-          heatHigh: [31, 119, 180],
-          heatBorder: 'rgba(31, 119, 180, 0.2)',
-          heatTextDark: '#111827',
-          heatTextLight: '#ffffff',
-          footerText: '#6b7280'
+          accentBar: '#18181b',
+          eyebrow: '#71717a',
+          title: '#09090b',
+          subtitle: '#71717a',
+          headerText: '#71717a',
+          headerBorder: '#e4e4e7',
+          rankText: '#a1a1aa',
+          nameText: '#18181b',
+          rowSubText: '#71717a',
+          rowAltBg: '#fafafa',
+          pillBg: '#f4f4f5',
+          pillBorder: '#e4e4e7',
+          pillText: '#18181b',
+          trackBg: '#f4f4f5',
+          barFill: '#27272a',
+          pctTextInside: '#ffffff',
+          pctTextOutside: '#18181b',
+          footerDivider: '#e4e4e7',
+          footerText: '#71717a'
         }
       : {
           bg: '#000000',
-          title: '#f5f5f5',
-          subtitle: '#a3a3a3',
-          headerText: '#a3a3a3',
-          rowText: '#f5f5f5',
-          rowSubText: '#a3a3a3',
+          accentBar: '#e4e4e7',
+          eyebrow: '#71717a',
+          title: '#fafafa',
+          subtitle: '#71717a',
+          headerText: '#71717a',
+          headerBorder: '#27272a',
+          rankText: '#52525b',
+          nameText: '#f4f4f5',
+          rowSubText: '#71717a',
           rowAltBg: '#0a0a0a',
-          divider: '#1f1f1f',
-          headerBorder: '#2e2e2e',
-          trackBg: '#1c1c1c',
-          barFill: '#1f77b4',
-          pctText: '#f5f5f5',
-          heatLow: [15, 31, 48],
-          heatHigh: [31, 119, 180],
-          heatBorder: 'rgba(96, 165, 250, 0.22)',
-          heatTextDark: '#f5f5f5',
-          heatTextLight: '#ffffff',
-          footerText: '#737373'
+          pillBg: '#141414',
+          pillBorder: '#27272a',
+          pillText: '#f4f4f5',
+          trackBg: '#18181b',
+          barFill: '#e4e4e7',
+          pctTextInside: '#09090b',
+          pctTextOutside: '#e4e4e7',
+          footerDivider: '#27272a',
+          footerText: '#71717a'
         };
 
     const fontStack = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
     const scale = 2;
     const width = 860;
     const padX = 36;
-    const topPad = 28;
-    const rowHeight = 36;
-    const colHeaderHeight = 32;
+    const accentBarHeight = 4;
+    const eyebrowTop = 22;
+    const eyebrowHeight = 20;
+    const titleTop = eyebrowTop + eyebrowHeight;
+    const rowHeight = 38;
+    const colHeaderHeight = 30;
     const bottomFooterHeight = 48;
 
     const rawTitle = (elements.chartTitleInput && elements.chartTitleInput.value.trim()) || getDefaultChartTitle();
-    ctx.font = `800 21px ${fontStack}`;
+    ctx.font = `800 22px ${fontStack}`;
     const titleLines = wrapCanvasText(ctx, rawTitle, width - padX * 2);
-    const titleLineHeight = 27;
+    const titleLineHeight = 28;
     const titleBlockHeight = titleLines.length * titleLineHeight;
 
     const sortLabel = chartState.sortBy === 'wins' ? 'UFC Wins' : 'UFC Win %';
@@ -1602,7 +1610,7 @@ const CONTRIBUTORS = []; // e.g. [{ handle: "@username", url: "https://x.com/use
       : `${rows.length} ${rows.length === 1 ? 'Fighter' : 'Fighters'} · Sorted by ${sortLabel}`;
     const subtitleBlockHeight = 26;
 
-    const topHeaderHeight = topPad + titleBlockHeight + subtitleBlockHeight + colHeaderHeight;
+    const topHeaderHeight = titleTop + titleBlockHeight + subtitleBlockHeight + colHeaderHeight;
     const totalHeight = topHeaderHeight + (rows.length * rowHeight) + bottomFooterHeight;
 
     canvas.width = width * scale;
@@ -1617,156 +1625,176 @@ const CONTRIBUTORS = []; // e.g. [{ handle: "@username", url: "https://x.com/use
     ctx.fillStyle = palette.bg;
     ctx.fillRect(0, 0, width, totalHeight);
 
+    // Top 4px Accent Bar
+    ctx.fillStyle = palette.accentBar;
+    ctx.fillRect(0, 0, width, accentBarHeight);
+
+    // Eyebrow Header
+    ctx.fillStyle = palette.eyebrow;
+    ctx.font = `700 11px ${fontStack}`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    drawTrackedText(ctx, 'UFC PERFORMANCE TRACKER', padX, eyebrowTop, 1.8);
+
     // Title
     ctx.fillStyle = palette.title;
-    ctx.font = `800 21px ${fontStack}`;
+    ctx.font = `800 22px ${fontStack}`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     titleLines.forEach((line, idx) => {
-      ctx.fillText(line, padX, topPad + idx * titleLineHeight);
+      ctx.fillText(line, padX, titleTop + idx * titleLineHeight);
     });
 
     // Subtitle
     ctx.fillStyle = palette.subtitle;
     ctx.font = `500 13px ${fontStack}`;
-    ctx.fillText(subtitleText, padX, topPad + titleBlockHeight + 4);
+    ctx.fillText(subtitleText, padX, titleTop + titleBlockHeight + 4);
 
-    // Measure column 1 width dynamically
-    const col1Header = isCompare ? (isDwcs ? 'DWCS Season' : 'Organization') : 'Fighter';
+    // Column geometry (left to right: Rank | Name | Metric Pill | Win % Bar)
+    const rankX = padX;
+    const rankWidth = 28;
+    const nameX = rankX + rankWidth + 8;
+
+    const nameHeader = isCompare ? (isDwcs ? 'DWCS Season' : 'Organization') : 'Fighter';
     ctx.font = `${isCompare ? '700' : '600'} 13.5px ${fontStack}`;
-    let maxLabelWidth = ctx.measureText(col1Header).width;
+    let maxLabelWidth = ctx.measureText(nameHeader).width;
     rows.forEach(r => {
       const w = ctx.measureText(r.name).width;
       if (w > maxLabelWidth) maxLabelWidth = w;
     });
-    const col1W = Math.min(265, Math.max(175, Math.ceil(maxLabelWidth + 10)));
-    const col1RightX = padX + col1W;
-    const colGap = 18;
-    const col2X = col1RightX + colGap;
-    const col2W = isCompare ? 96 : 134;
-    const col3X = col2X + col2W + colGap;
-    const pctTextReserve = 62;
-    const barMaxW = Math.max(180, (width - padX) - col3X - pctTextReserve);
+    const nameW = Math.min(255, Math.max(170, Math.ceil(maxLabelWidth + 10)));
+    const colGap = 16;
+    const pillColX = nameX + nameW + colGap;
+    const pillColW = isCompare ? 84 : 128;
+    const barX = pillColX + pillColW + colGap;
+    const barMaxW = Math.max(180, (width - padX) - barX);
 
     // Column Headers
-    const headerY = topPad + titleBlockHeight + subtitleBlockHeight;
+    const headerY = titleTop + titleBlockHeight + subtitleBlockHeight;
     const headerCenterY = headerY + colHeaderHeight / 2;
 
     ctx.fillStyle = palette.headerText;
-    ctx.font = `700 11.5px ${fontStack}`;
+    ctx.font = `700 11px ${fontStack}`;
     ctx.textBaseline = 'middle';
 
-    ctx.textAlign = 'right';
-    ctx.fillText(col1Header.toUpperCase(), col1RightX, headerCenterY);
+    ctx.textAlign = 'left';
+    ctx.fillText('#', rankX, headerCenterY);
+    ctx.fillText(nameHeader.toUpperCase(), nameX, headerCenterY);
 
     ctx.textAlign = 'center';
-    ctx.fillText(isCompare ? 'UFC WINS' : 'UFC RECORD', col2X + col2W / 2, headerCenterY);
+    ctx.fillText(isCompare ? 'UFC WINS' : 'UFC RECORD', pillColX + pillColW / 2, headerCenterY);
 
     ctx.textAlign = 'left';
-    ctx.fillText('UFC WIN %', col3X, headerCenterY);
+    ctx.fillText('UFC WIN %', barX, headerCenterY);
 
     ctx.strokeStyle = palette.headerBorder;
-    ctx.lineWidth = 1.5;
+    ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(padX, topHeaderHeight);
     ctx.lineTo(width - padX, topHeaderHeight);
     ctx.stroke();
-
-    // Compute heatmap max
-    const maxWins = rows.reduce((max, r) => (r.wins > max ? r.wins : max), 0);
 
     // Render Rows
     rows.forEach((row, idx) => {
       const rowY = topHeaderHeight + idx * rowHeight;
       const rowCenterY = rowY + rowHeight / 2;
 
+      // Subtle zebra row shading
       if (idx % 2 === 1) {
         ctx.fillStyle = palette.rowAltBg;
-        ctx.fillRect(padX, rowY, width - padX * 2, rowHeight);
+        ctx.fillRect(padX - 6, rowY, (width - padX * 2) + 12, rowHeight);
       }
 
-      // Row divider
-      ctx.strokeStyle = palette.divider;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(padX, rowY + rowHeight);
-      ctx.lineTo(width - padX, rowY + rowHeight);
-      ctx.stroke();
-
-      // Column 1: Right-aligned label
-      ctx.fillStyle = palette.rowText;
-      ctx.font = `${isCompare ? '700' : '600'} 13.5px ${fontStack}`;
-      ctx.textAlign = 'right';
+      // Column 1: Two-digit zero-padded Rank
+      const rankStr = String(idx + 1).padStart(2, '0');
+      ctx.fillStyle = palette.rankText;
+      ctx.font = `600 12px ${fontStack}`;
+      ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      const displayName = truncateCanvasText(ctx, row.name, col1W);
-      ctx.fillText(displayName, col1RightX, rowCenterY);
+      ctx.fillText(rankStr, rankX, rowCenterY);
 
-      // Column 2: Heatmap cell
-      const heatT = maxWins > 0 ? row.wins / maxWins : 0;
-      const cellX = col2X + 2;
-      const cellY = rowY + 5;
-      const cellW = col2W - 4;
-      const cellH = rowHeight - 10;
+      // Column 2: Left-aligned Name with ellipsis
+      ctx.fillStyle = palette.nameText;
+      ctx.font = `${isCompare ? '700' : '600'} 13.5px ${fontStack}`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      const displayName = truncateCanvasText(ctx, row.name, nameW);
+      ctx.fillText(displayName, nameX, rowCenterY);
 
-      ctx.fillStyle = interpolateRgbString(palette.heatLow, palette.heatHigh, heatT);
-      drawRoundedRect(ctx, cellX, cellY, cellW, cellH, 5);
+      // Column 3: Metric Pill
+      const pillX = pillColX + 2;
+      const pillY = rowY + 6;
+      const pillW = pillColW - 4;
+      const pillH = rowHeight - 12;
+
+      ctx.fillStyle = palette.pillBg;
+      drawRoundedRect(ctx, pillX, pillY, pillW, pillH, 6);
       ctx.fill();
 
-      ctx.strokeStyle = palette.heatBorder;
+      ctx.strokeStyle = palette.pillBorder;
       ctx.lineWidth = 1;
       ctx.stroke();
 
-      const useWhiteHeatText = isEditorial ? heatT >= 0.52 : true;
-      ctx.fillStyle = useWhiteHeatText ? palette.heatTextLight : palette.heatTextDark;
+      ctx.fillStyle = palette.pillText;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
 
       if (isCompare) {
-        ctx.font = `700 13.5px ${fontStack}`;
-        ctx.fillText(String(row.wins), col2X + col2W / 2, rowCenterY);
+        ctx.font = `700 13px ${fontStack}`;
+        ctx.fillText(String(row.wins), pillColX + pillColW / 2, rowCenterY);
       } else {
         const hasNc = row.nc > 0;
         const recordStr = hasNc
           ? `${row.wins}-${row.losses}-${row.draws} (${row.nc} NC)`
           : `${row.wins}-${row.losses}-${row.draws}`;
-        ctx.font = `700 ${hasNc ? '11.5px' : '13px'} ${fontStack}`;
-        ctx.fillText(recordStr, col2X + col2W / 2, rowCenterY);
+        ctx.font = `700 ${hasNc ? '11px' : '12.5px'} ${fontStack}`;
+        ctx.fillText(recordStr, pillColX + pillColW / 2, rowCenterY);
       }
 
-      // Column 3: Horizontal Progress Bar + Value after blue fill
-      const barY = rowY + 8;
-      const barH = rowHeight - 16;
+      // Column 4: Rounded UFC Win % Bar with Inside/Outside Label
+      const barH = 22;
+      const barY = rowCenterY - barH / 2;
 
       ctx.fillStyle = palette.trackBg;
-      drawRoundedRect(ctx, col3X, barY, barMaxW, barH, 4);
+      drawRoundedRect(ctx, barX, barY, barMaxW, barH, 6);
       ctx.fill();
 
       if (row.winPct !== null && !isNaN(row.winPct)) {
         const clampedPct = Math.max(0, Math.min(100, row.winPct));
         const fillW = (clampedPct / 100) * barMaxW;
-        if (fillW > 0) {
+        const drawnFillW = fillW > 0 ? Math.max(6, fillW) : 0;
+
+        if (drawnFillW > 0) {
           ctx.fillStyle = palette.barFill;
-          drawRoundedRect(ctx, col3X, barY, Math.max(4, fillW), barH, 4);
+          drawRoundedRect(ctx, barX, barY, drawnFillW, barH, 6);
           ctx.fill();
         }
 
-        ctx.fillStyle = palette.pctText;
-        ctx.font = `700 13px ${fontStack}`;
-        ctx.textAlign = 'left';
+        const pctLabel = `${row.winPct.toFixed(1)}%`;
+        ctx.font = `700 12px ${fontStack}`;
         ctx.textBaseline = 'middle';
-        ctx.fillText(`${row.winPct.toFixed(1)}%`, col3X + fillW + 8, rowCenterY);
+
+        if (clampedPct >= 22) {
+          ctx.fillStyle = palette.pctTextInside;
+          ctx.textAlign = 'right';
+          ctx.fillText(pctLabel, barX + drawnFillW - 8, rowCenterY);
+        } else {
+          ctx.fillStyle = palette.pctTextOutside;
+          ctx.textAlign = 'left';
+          ctx.fillText(pctLabel, barX + drawnFillW + 8, rowCenterY);
+        }
       } else {
         ctx.fillStyle = palette.rowSubText;
-        ctx.font = `600 13px ${fontStack}`;
+        ctx.font = `600 12px ${fontStack}`;
         ctx.textAlign = 'left';
         ctx.textBaseline = 'middle';
-        ctx.fillText('—', col3X + 8, rowCenterY);
+        ctx.fillText('—', barX + 8, rowCenterY);
       }
     });
 
     // Footer Divider + Attribution Line
     const footerStartY = topHeaderHeight + rows.length * rowHeight;
-    ctx.strokeStyle = palette.headerBorder;
+    ctx.strokeStyle = palette.footerDivider;
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(padX, footerStartY + 14);
