@@ -5,7 +5,10 @@
 
 // Community & Contributors Configuration (Edit here to update the footer)
 const COMMUNITY_SHEET_URL = "https://docs.google.com/spreadsheets/d/1oXsW-hUrdzHqYaIGYyDUzhkQaXLMEkqKayUXblVkoXk/edit?usp=drivesdk";
-const CONTRIBUTORS = []; // e.g. [{ handle: "@username", url: "https://x.com/username" }]
+const CONTRIBUTORS = [
+  { handle: "@wichelanlego", url: "https://x.com/wichelanlego" },
+  { handle: "@MunchkinMMA", url: "https://x.com/MunchkinMMA" }
+]; // e.g. [{ handle: "@username", url: "https://x.com/username" }]
 
 (function () {
   'use strict';
