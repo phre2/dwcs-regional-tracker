@@ -1359,8 +1359,8 @@ body.modal-open {
 
 .chart-workspace {
   display: grid;
-  grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
-  gap: 20px;
+  grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
+  gap: 24px 32px;
   align-items: start;
 }
 
@@ -1368,6 +1368,7 @@ body.modal-open {
   display: flex;
   flex-direction: column;
   gap: 14px;
+  min-width: 0;
 }
 
 .chart-field {
@@ -1496,13 +1497,15 @@ body.modal-open {
   text-decoration: underline;
 }
 
-.chart-presets {
+.chart-presets,
+.chart-filter-pills {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
 
-.chart-preset-pill {
+.chart-preset-pill,
+.chart-filter-pill {
   font-family: inherit;
   font-size: 0.75rem;
   font-weight: 600;
@@ -1515,10 +1518,20 @@ body.modal-open {
   transition: background-color var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
 }
 
-.chart-preset-pill:hover {
+.chart-preset-pill:hover,
+.chart-filter-pill:hover {
   color: var(--text-main);
   background-color: var(--bg-hover);
   border-color: var(--border-hover);
+}
+
+.chart-preset-pill.active,
+.chart-preset-pill.active:hover,
+.chart-filter-pill.active,
+.chart-filter-pill.active:hover {
+  background-color: var(--text-main);
+  color: var(--bg-body);
+  border-color: var(--text-main);
 }
 
 .chart-checklist {

@@ -119,6 +119,7 @@ const CONTRIBUTORS = [
     elements.chartGroupSelect = document.getElementById('chart-group-select');
     elements.chartThemeBtns = document.querySelectorAll('[data-chart-theme]');
     elements.chartSortBtns = document.querySelectorAll('[data-chart-sort]');
+    elements.chartFilterBtns = document.querySelectorAll('[data-chart-filter]');
     elements.chartChecklistLabel = document.getElementById('chart-checklist-label');
     elements.chartSelectedCount = document.getElementById('chart-selected-count');
     elements.chartSelectAll = document.getElementById('chart-select-all');
@@ -1052,16 +1053,52 @@ const CONTRIBUTORS = [
   // Contextual Chart Generator Modal & HTML5 Canvas Renderer
   // ==========================================================================
 
+  const CHART_PRESET_LABELS = {
+    min30wins: 'Min. 30 UFC Wins',
+    min20fighters: 'Min. 20 Fighters',
+    min10fighters: 'Min. 10 Fighters'
+  };
+
   const chartState = {
     isOpen: false,
     mode: 'compare', // 'compare' | 'single'
     theme: 'editorial', // 'editorial' | 'amoled'
     sortBy: 'winPct', // 'winPct' | 'wins'
+    filterActiveUfc: false,
+    filterChampionsOnly: false,
+    activePreset: null, // 'min30wins' | 'min20fighters' | 'min10fighters' | null
     selectedGroup: '',
     checkedGroups: new Set(),
     checkedFighters: new Set(),
     titleManuallyEdited: false
   };
+
+  function hasActiveChartDataFilter() {
+    return chartState.filterActiveUfc || chartState.filterChampionsOnly;
+  }
+
+  function getActiveChartFilterLabels() {
+    const labels = [];
+    if (chartState.filterActiveUfc) labels.push('Active UFC Only');
+    if (chartState.filterChampionsOnly) labels.push('UFC Champions Only');
+    if (chartState.mode === 'compare' && chartState.activePreset && CHART_PRESET_LABELS[chartState.activePreset]) {
+      labels.push(CHART_PRESET_LABELS[chartState.activePreset]);
+    }
+    return labels;
+  }
+
+  function doesFighterMatchChartFilters(fighter) {
+    const st = fighter.status;
+    if (chartState.filterActiveUfc) {
+      const isActive = st === 'active' || st === 'champion_active' || st === 'champion';
+      if (!isActive) return false;
+    }
+    if (chartState.filterChampionsOnly) {
+      const isChampion = st === 'champion_active' || st === 'champion' || st === 'champion_inactive' || st === 'former_champion_released';
+      if (!isChampion) return false;
+    }
+    return true;
+  }
 
   function renderChartTriggerButtons() {
     if (!elements.chartPrimaryBtn || !elements.chartSecondaryBtn) return;
@@ -1115,7 +1152,8 @@ const CONTRIBUTORS = [
 
   function getCompareGroupItems() {
     const catData = state.data[state.currentTab] || { fighters: [], groupStats: {} };
-    const fighters = catData.fighters || [];
+    const hasFilter = hasActiveChartDataFilter();
+    const fighters = (catData.fighters || []).filter(doesFighterMatchChartFilters);
     const groupStats = catData.groupStats || {};
     const groupNames = getSortedGroupNames(state.currentTab);
 
@@ -1126,9 +1164,9 @@ const CONTRIBUTORS = [
       fightersByGroup[f.group].push(f);
     });
 
-    const items = groupNames.map(name => {
+    let items = groupNames.map(name => {
       const groupFighters = fightersByGroup[name] || [];
-      const gs = groupStats[name];
+      const gs = !hasFilter ? groupStats[name] : null;
       let wins = 0;
       let losses = 0;
       let draws = 0;
@@ -1162,6 +1200,10 @@ const CONTRIBUTORS = [
       };
     });
 
+    if (hasFilter) {
+      items = items.filter(item => item.fighterCount > 0);
+    }
+
     items.sort((a, b) => {
       if (chartState.sortBy === 'wins') {
         if (b.wins !== a.wins) return b.wins - a.wins;
@@ -1184,7 +1226,7 @@ const CONTRIBUTORS = [
     const catData = state.data[state.currentTab] || { fighters: [] };
     const list = [];
     (catData.fighters || []).forEach((f, idx) => {
-      if (f.group === groupName) {
+      if (f.group === groupName && doesFighterMatchChartFilters(f)) {
         list.push({
           ...f,
           key: `${idx}::${f.name}`,
@@ -1213,15 +1255,19 @@ const CONTRIBUTORS = [
 
   function getDefaultChartTitle() {
     const isDwcs = state.currentTab === 'dwcs';
+    let baseTitle = '';
     if (chartState.mode === 'compare') {
-      return isDwcs
+      baseTitle = isDwcs
         ? 'DWCS Contract Winners — UFC Performance by Season'
         : 'Regional Champions — UFC Performance by Promotion';
+    } else {
+      const groupName = chartState.selectedGroup || (isDwcs ? 'DWCS Season' : 'Promotion');
+      baseTitle = isDwcs
+        ? `DWCS ${groupName} — Fighter UFC Records`
+        : `${groupName} Champions — Fighter UFC Records`;
     }
-    const groupName = chartState.selectedGroup || (isDwcs ? 'DWCS Season' : 'Promotion');
-    return isDwcs
-      ? `DWCS ${groupName} — Fighter UFC Records`
-      : `${groupName} Champions — Fighter UFC Records`;
+    const filterLabels = getActiveChartFilterLabels();
+    return filterLabels.length > 0 ? `${baseTitle} — ${filterLabels.join(' · ')}` : baseTitle;
   }
 
   function populateChartGroupSelect() {
@@ -1286,6 +1332,23 @@ const CONTRIBUTORS = [
     elements.chartSortBtns.forEach(btn => {
       btn.classList.toggle('active', btn.getAttribute('data-chart-sort') === chartState.sortBy);
     });
+    if (elements.chartFilterBtns) {
+      elements.chartFilterBtns.forEach(btn => {
+        const filterKey = btn.getAttribute('data-chart-filter');
+        const isActive = filterKey === 'activeUfc'
+          ? chartState.filterActiveUfc
+          : (filterKey === 'championsOnly' ? chartState.filterChampionsOnly : false);
+        btn.classList.toggle('active', isActive);
+        btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+      });
+    }
+    if (elements.chartPresetBtns) {
+      elements.chartPresetBtns.forEach(btn => {
+        const isActive = chartState.mode === 'compare' && btn.getAttribute('data-preset') === chartState.activePreset;
+        btn.classList.toggle('active', isActive);
+        btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+      });
+    }
 
     if (!chartState.titleManuallyEdited && elements.chartTitleInput) {
       elements.chartTitleInput.value = getDefaultChartTitle();
@@ -1388,6 +1451,7 @@ const CONTRIBUTORS = [
 
     chartState.isOpen = true;
     chartState.mode = mode || (state.selectedGroup !== 'all' ? 'single' : 'compare');
+    chartState.activePreset = null;
     chartState.titleManuallyEdited = false;
 
     const groups = getSortedGroupNames(state.currentTab);
@@ -1417,6 +1481,7 @@ const CONTRIBUTORS = [
   function setChartMode(mode) {
     if (chartState.mode === mode) return;
     chartState.mode = mode;
+    chartState.activePreset = null;
     chartState.titleManuallyEdited = false;
     populateChartGroupSelect();
     resetChartChecksForCurrentMode();
@@ -1435,10 +1500,14 @@ const CONTRIBUTORS = [
         nextSet.add(item.name);
       } else if (preset === 'min20fighters' && item.fighterCount >= 20) {
         nextSet.add(item.name);
+      } else if (preset === 'min10fighters' && item.fighterCount >= 10) {
+        nextSet.add(item.name);
       }
     });
 
+    chartState.activePreset = preset;
     chartState.checkedGroups = nextSet;
+    updateChartModalChrome();
     renderChartChecklist();
     renderChartCanvas();
   }
@@ -1608,9 +1677,20 @@ const CONTRIBUTORS = [
     const titleBlockHeight = titleLines.length * titleLineHeight;
 
     const sortLabel = chartState.sortBy === 'wins' ? 'UFC Wins' : 'UFC Win %';
-    const subtitleText = isCompare
-      ? `${isDwcs ? 'Contender Series' : 'Regional Champions'} · ${rows.length} ${isDwcs ? 'Seasons' : 'Organizations'} · Sorted by ${sortLabel}`
-      : `${rows.length} ${rows.length === 1 ? 'Fighter' : 'Fighters'} · Sorted by ${sortLabel}`;
+    const filterLabels = getActiveChartFilterLabels();
+    const subtitleParts = isCompare
+      ? [
+          isDwcs ? 'Contender Series' : 'Regional Champions',
+          ...filterLabels,
+          `${rows.length} ${isDwcs ? 'Seasons' : 'Organizations'}`,
+          `Sorted by ${sortLabel}`
+        ]
+      : [
+          `${rows.length} ${rows.length === 1 ? 'Fighter' : 'Fighters'}`,
+          ...filterLabels,
+          `Sorted by ${sortLabel}`
+        ];
+    const subtitleText = subtitleParts.join(' · ');
     const subtitleBlockHeight = 26;
 
     const topHeaderHeight = titleTop + titleBlockHeight + subtitleBlockHeight + colHeaderHeight;
@@ -2087,9 +2167,46 @@ const CONTRIBUTORS = [
       });
     });
 
+    if (elements.chartFilterBtns) {
+      elements.chartFilterBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          const filterKey = btn.getAttribute('data-chart-filter');
+          if (filterKey === 'activeUfc') {
+            chartState.filterActiveUfc = !chartState.filterActiveUfc;
+          } else if (filterKey === 'championsOnly') {
+            chartState.filterChampionsOnly = !chartState.filterChampionsOnly;
+          } else {
+            return;
+          }
+
+          if (chartState.mode === 'compare') {
+            if (chartState.activePreset) {
+              applyChartPreset(chartState.activePreset);
+              return;
+            }
+            const validNames = new Set(getCompareGroupItems().map(i => i.name));
+            chartState.checkedGroups = new Set(
+              Array.from(chartState.checkedGroups).filter(name => validNames.has(name))
+            );
+          } else {
+            const validKeys = new Set(getSingleGroupFighters(chartState.selectedGroup).map(f => f.key));
+            chartState.checkedFighters = new Set(
+              Array.from(chartState.checkedFighters).filter(key => validKeys.has(key))
+            );
+          }
+
+          updateChartModalChrome();
+          renderChartChecklist();
+          renderChartCanvas();
+        });
+      });
+    }
+
     if (elements.chartSelectAll) {
       elements.chartSelectAll.addEventListener('click', () => {
+        chartState.activePreset = null;
         resetChartChecksForCurrentMode();
+        updateChartModalChrome();
         renderChartChecklist();
         renderChartCanvas();
       });
@@ -2097,11 +2214,13 @@ const CONTRIBUTORS = [
 
     if (elements.chartDeselectAll) {
       elements.chartDeselectAll.addEventListener('click', () => {
+        chartState.activePreset = null;
         if (chartState.mode === 'compare') {
           chartState.checkedGroups.clear();
         } else {
           chartState.checkedFighters.clear();
         }
+        updateChartModalChrome();
         renderChartChecklist();
         renderChartCanvas();
       });
@@ -2119,12 +2238,14 @@ const CONTRIBUTORS = [
         if (!cb || cb.type !== 'checkbox') return;
         const key = cb.dataset.itemKey;
         if (!key) return;
+        chartState.activePreset = null;
         const targetSet = chartState.mode === 'compare' ? chartState.checkedGroups : chartState.checkedFighters;
         if (cb.checked) {
           targetSet.add(key);
         } else {
           targetSet.delete(key);
         }
+        updateChartModalChrome();
         renderChartChecklist();
         renderChartCanvas();
       });
@@ -2143,6 +2264,7 @@ const CONTRIBUTORS = [
 
     closeDropdown();
     state.currentTab = tabName;
+    chartState.activePreset = null;
     syncTabUI();
 
     // Reset group selection for the new tab
