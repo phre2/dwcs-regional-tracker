@@ -1255,19 +1255,15 @@ const CONTRIBUTORS = [
 
   function getDefaultChartTitle() {
     const isDwcs = state.currentTab === 'dwcs';
-    let baseTitle = '';
     if (chartState.mode === 'compare') {
-      baseTitle = isDwcs
+      return isDwcs
         ? 'DWCS Contract Winners — UFC Performance by Season'
         : 'Regional Champions — UFC Performance by Promotion';
-    } else {
-      const groupName = chartState.selectedGroup || (isDwcs ? 'DWCS Season' : 'Promotion');
-      baseTitle = isDwcs
-        ? `DWCS ${groupName} — Fighter UFC Records`
-        : `${groupName} Champions — Fighter UFC Records`;
     }
-    const filterLabels = getActiveChartFilterLabels();
-    return filterLabels.length > 0 ? `${baseTitle} — ${filterLabels.join(' · ')}` : baseTitle;
+    const groupName = chartState.selectedGroup || (isDwcs ? 'DWCS Season' : 'Promotion');
+    return isDwcs
+      ? `DWCS ${groupName} — Fighter UFC Records`
+      : `${groupName} Champions — Fighter UFC Records`;
   }
 
   function populateChartGroupSelect() {
