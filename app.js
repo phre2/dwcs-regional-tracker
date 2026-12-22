@@ -15,11 +15,40 @@ const CONTRIBUTORS = [
 
   // API Endpoint
   const DATA_API_URL = 'https://script.google.com/macros/s/AKfycbx5G9K9ymNO27q7GolyO4nen8QoDkYV9RMUHjbPz4EJ0TToJyVpwQnQSdar-gqgLnMa/exec';
+  const FETCH_TIMEOUT_MS = 18000;
+  const SEARCH_DEBOUNCE_MS = 180;
+  const MAX_CANVAS_AREA = 16000000;
 
   const VALID_SORT_COLUMNS = ['name', 'group', 'wins', 'losses', 'draws', 'nc', 'winRate', 'method', 'status'];
 
+  // In-memory storage fallback for restricted localStorage contexts
+  const memoryStorage = {};
+  let activeFetchController = null;
+  let fetchRequestId = 0;
+  let searchDebounceTimer = null;
+  let chartTitleRafId = null;
+  let lastFocusedBeforeModal = null;
+
+  function safeStorageGet(key) {
+    try {
+      return window.localStorage.getItem(key);
+    } catch (e) {
+      return Object.prototype.hasOwnProperty.call(memoryStorage, key) ? memoryStorage[key] : null;
+    }
+  }
+
+  function safeStorageSet(key, value) {
+    memoryStorage[key] = value;
+    try {
+      window.localStorage.setItem(key, value);
+    } catch (e) {
+      // Ignore storage quota/security errors; in-memory fallback already updated
+    }
+  }
+
   // Application State
   const state = {
+    loadStatus: 'loading', // 'loading' | 'ready' | 'error'
     data: {
       regional: {
         fighters: [],
@@ -55,6 +84,7 @@ const CONTRIBUTORS = [
   function initElements() {
     elements.themeToggle = document.getElementById('theme-toggle');
     elements.themeIcon = document.getElementById('theme-icon');
+    elements.updateBadge = document.getElementById('update-badge');
     elements.updateText = document.getElementById('update-text');
 
     // Tabs
@@ -121,6 +151,7 @@ const CONTRIBUTORS = [
     elements.chartSortBtns = document.querySelectorAll('[data-chart-sort]');
     elements.chartFilterBtns = document.querySelectorAll('[data-chart-filter]');
     elements.chartChecklistLabel = document.getElementById('chart-checklist-label');
+    elements.chartChecklistTitle = document.getElementById('chart-checklist-title');
     elements.chartSelectedCount = document.getElementById('chart-selected-count');
     elements.chartSelectAll = document.getElementById('chart-select-all');
     elements.chartDeselectAll = document.getElementById('chart-deselect-all');
@@ -142,7 +173,7 @@ const CONTRIBUTORS = [
   // ==========================================================================
 
   function initTheme() {
-    const savedTheme = localStorage.getItem('app_theme');
+    const savedTheme = safeStorageGet('app_theme');
     const systemPrefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
     const initialTheme = savedTheme || (systemPrefersDark ? 'dark' : 'light');
 
@@ -152,7 +183,7 @@ const CONTRIBUTORS = [
       const currentTheme = document.documentElement.getAttribute('data-theme') || 'light';
       const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
       setTheme(newTheme);
-      localStorage.setItem('app_theme', newTheme);
+      safeStorageSet('app_theme', newTheme);
     });
   }
 
@@ -178,7 +209,12 @@ const CONTRIBUTORS = [
    * Wins / (Wins + Losses + Draws).
    */
   function normalizeFighter(raw) {
-    let status = raw.status || 'active';
+    if (!raw || typeof raw !== 'object') return null;
+
+    const name = String(raw.name || '').trim();
+    if (!name) return null;
+
+    let status = String(raw.status || 'active').trim().toLowerCase() || 'active';
 
     // Normalize legacy status names
     if (status === 'champion') {
@@ -217,7 +253,7 @@ const CONTRIBUTORS = [
     const winRate = totalFightsWithDraws > 0 ? (wins / totalFightsWithDraws) * 100 : null;
 
     return {
-      name: String(raw.name || '').trim(),
+      name,
       group: String(raw.group || '').trim(),
       wins,
       losses,
@@ -230,34 +266,77 @@ const CONTRIBUTORS = [
   }
 
   async function fetchData() {
+    if (activeFetchController) {
+      activeFetchController.abort();
+    }
+
+    const requestId = ++fetchRequestId;
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    activeFetchController = controller;
+    let timedOut = false;
+    const timeoutId = controller
+      ? setTimeout(() => {
+          timedOut = true;
+          controller.abort();
+        }, FETCH_TIMEOUT_MS)
+      : null;
+
     showLoading();
 
     try {
-      const response = await fetch(DATA_API_URL, {
+      const fetchOptions = {
         method: 'GET',
         headers: {
           'Accept': 'application/json'
         }
-      });
-
-      if (!response.ok) {
-        throw new Error(`Server returned HTTP ${response.status}`);
+      };
+      if (controller) {
+        fetchOptions.signal = controller.signal;
       }
 
-      const json = await response.json();
+      const response = await fetch(DATA_API_URL, fetchOptions);
+
+      if (requestId !== fetchRequestId) return;
+
+      if (!response.ok) {
+        throw new Error(`Unable to load live records (HTTP ${response.status}). Please retry.`);
+      }
+
+      let json;
+      try {
+        json = await response.json();
+      } catch (parseErr) {
+        throw new Error('Received an invalid response from the Google Sheets data source. Please retry.');
+      }
+
+      if (requestId !== fetchRequestId) return;
+
+      if (!json || typeof json !== 'object' || Array.isArray(json)) {
+        throw new Error('Data source returned an unexpected payload format. Please retry.');
+      }
 
       const regPayload = json.regional || {};
       const dwcsPayload = json.dwcs || {};
 
+      const rawRegList = Array.isArray(regPayload) ? regPayload : (Array.isArray(regPayload.fighters) ? regPayload.fighters : []);
+      const rawDwcsList = Array.isArray(dwcsPayload) ? dwcsPayload : (Array.isArray(dwcsPayload.fighters) ? dwcsPayload.fighters : []);
+
+      const normalizedReg = rawRegList.map(normalizeFighter).filter(Boolean);
+      const normalizedDwcs = rawDwcsList.map(normalizeFighter).filter(Boolean);
+
+      if (normalizedReg.length === 0 && normalizedDwcs.length === 0) {
+        throw new Error('Data source returned an empty dataset. Please retry.');
+      }
+
       state.data.regional = {
-        fighters: (Array.isArray(regPayload) ? regPayload : (regPayload.fighters || [])).map(normalizeFighter),
-        groupStats: regPayload.groupStats || {},
+        fighters: normalizedReg,
+        groupStats: (regPayload && typeof regPayload.groupStats === 'object' && regPayload.groupStats) || {},
         overallWinPct: regPayload.overallWinPct || null
       };
 
       state.data.dwcs = {
-        fighters: (Array.isArray(dwcsPayload) ? dwcsPayload : (dwcsPayload.fighters || [])).map(normalizeFighter),
-        groupStats: dwcsPayload.groupStats || {},
+        fighters: normalizedDwcs,
+        groupStats: (dwcsPayload && typeof dwcsPayload.groupStats === 'object' && dwcsPayload.groupStats) || {},
         overallWinPct: dwcsPayload.overallWinPct || null
       };
 
@@ -265,17 +344,36 @@ const CONTRIBUTORS = [
 
       renderAppAfterDataLoad();
     } catch (err) {
+      if (requestId !== fetchRequestId) return;
       console.error('Failed to fetch data:', err);
-      showError(err.message || 'Unable to connect to the Google Sheets data source.');
+
+      let userMessage = 'Unable to connect to the Google Sheets data source. Please retry.';
+      if (timedOut || (err && err.name === 'AbortError')) {
+        userMessage = 'Request timed out while loading Google Sheets data. Please retry.';
+      } else if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        userMessage = 'You appear to be offline. Check your connection and retry.';
+      } else if (err && !(err instanceof TypeError) && err.message) {
+        userMessage = err.message;
+      }
+
+      showError(userMessage);
+    } finally {
+      if (timeoutId !== null) clearTimeout(timeoutId);
+      if (activeFetchController === controller) {
+        activeFetchController = null;
+      }
     }
   }
 
   function renderAppAfterDataLoad() {
+    state.loadStatus = 'ready';
+
     // Update Tab count badges
     if (elements.countRegional) elements.countRegional.textContent = state.data.regional.fighters.length;
     if (elements.countDwcs) elements.countDwcs.textContent = state.data.dwcs.fighters.length;
 
     // Update Last Updated Timestamp
+    if (elements.updateBadge) elements.updateBadge.classList.remove('is-error');
     updateTimestampDisplay(state.updatedAt);
 
     // Apply shareable URL query parameters if present
@@ -284,11 +382,11 @@ const CONTRIBUTORS = [
     // Populate Group Select options for current tab
     populateGroupDropdown();
 
+    // Hide loading spinner before rendering table or empty state
+    hideLoading();
+
     // Render Data View
     render();
-
-    // Show Table Container
-    hideLoading();
   }
 
   function updateTimestampDisplay(isoString) {
@@ -300,6 +398,10 @@ const CONTRIBUTORS = [
 
     try {
       const date = new Date(isoString);
+      if (isNaN(date.getTime())) {
+        elements.updateText.textContent = 'Live data loaded';
+        return;
+      }
       const formatted = date.toLocaleDateString(undefined, {
         month: 'short',
         day: 'numeric',
@@ -314,18 +416,21 @@ const CONTRIBUTORS = [
   }
 
   function showLoading() {
+    state.loadStatus = 'loading';
     elements.loadingState.classList.remove('hidden');
     elements.errorState.classList.add('hidden');
     elements.emptyState.classList.add('hidden');
     elements.tableWrapper.classList.add('hidden');
+    if (elements.updateBadge) elements.updateBadge.classList.remove('is-error');
+    if (elements.updateText) elements.updateText.textContent = 'Loading latest data...';
   }
 
   function hideLoading() {
     elements.loadingState.classList.add('hidden');
-    elements.tableWrapper.classList.remove('hidden');
   }
 
   function showError(msg) {
+    state.loadStatus = 'error';
     elements.loadingState.classList.add('hidden');
     elements.emptyState.classList.add('hidden');
     elements.tableWrapper.classList.add('hidden');
@@ -333,6 +438,8 @@ const CONTRIBUTORS = [
     if (elements.errorMessage) {
       elements.errorMessage.textContent = msg;
     }
+    if (elements.updateBadge) elements.updateBadge.classList.add('is-error');
+    if (elements.updateText) elements.updateText.textContent = 'Unable to load live data';
   }
 
   // ==========================================================================
@@ -413,31 +520,8 @@ const CONTRIBUTORS = [
 
   function populateGroupDropdown() {
     const isDwcs = state.currentTab === 'dwcs';
-    const catData = state.data[state.currentTab] || { fighters: [], groupStats: {} };
-    const fighters = catData.fighters || [];
-
-    // Extract unique groups from groupStats or fighters
-    const groupsSet = new Set(Object.keys(catData.groupStats || {}));
-    if (groupsSet.size === 0) {
-      fighters.forEach(f => {
-        if (f.group) groupsSet.add(f.group);
-      });
-    }
-
-    const groups = Array.from(groupsSet);
-
-    if (isDwcs) {
-      // Natural chronological sort for seasons (Season 1 to Season 10, Brazil, etc.)
-      groups.sort((a, b) => {
-        const numA = parseInt(a.replace(/\D/g, ''), 10) || 999;
-        const numB = parseInt(b.replace(/\D/g, ''), 10) || 999;
-        if (numA !== numB) return numA - numB;
-        return a.localeCompare(b);
-      });
-    } else {
-      // Alphabetical sort for promotions
-      groups.sort((a, b) => a.localeCompare(b));
-    }
+    const groups = getSortedGroupNames(state.currentTab);
+    const groupsSet = new Set(groups);
 
     // Reset selection if previous group is no longer present
     if (state.selectedGroup !== 'all' && !groupsSet.has(state.selectedGroup)) {
@@ -480,33 +564,36 @@ const CONTRIBUTORS = [
   // Filtering & Sorting Core
   // ==========================================================================
 
-  function getFilteredFighters() {
+  function getContextFighters() {
     const catData = state.data[state.currentTab] || { fighters: [] };
     const list = catData.fighters || [];
     const term = state.searchTerm.toLowerCase();
     const group = state.selectedGroup;
-    const status = state.selectedStatus;
 
     return list.filter(f => {
-      // Name Search filter
       if (term && !f.name.toLowerCase().includes(term)) {
         return false;
       }
-      // Group filter (Promotion / Season)
       if (group !== 'all' && f.group !== group) {
         return false;
       }
-      // Status pill filter
-      if (status !== 'all') {
-        if (status === 'champion_active' && f.status !== 'champion_active' && f.status !== 'champion') {
-          return false;
-        }
-        if (status === 'champion_inactive' && f.status !== 'champion_inactive' && f.status !== 'former_champion_released') {
-          return false;
-        }
-        if (status !== 'champion_active' && status !== 'champion_inactive' && f.status !== status) {
-          return false;
-        }
+      return true;
+    });
+  }
+
+  function filterFightersByStatus(contextFighters) {
+    const status = state.selectedStatus;
+    if (status === 'all') return contextFighters;
+
+    return contextFighters.filter(f => {
+      if (status === 'champion_active' && f.status !== 'champion_active' && f.status !== 'champion') {
+        return false;
+      }
+      if (status === 'champion_inactive' && f.status !== 'champion_inactive' && f.status !== 'former_champion_released') {
+        return false;
+      }
+      if (status !== 'champion_active' && status !== 'champion_inactive' && f.status !== status) {
+        return false;
       }
       return true;
     });
@@ -577,10 +664,13 @@ const CONTRIBUTORS = [
   // ==========================================================================
 
   function render() {
+    if (state.loadStatus !== 'ready') return;
+
     const isDwcs = state.currentTab === 'dwcs';
     const catData = state.data[state.currentTab] || { fighters: [], groupStats: {}, overallWinPct: null };
     const allTabFighters = catData.fighters || [];
-    const filteredFighters = getFilteredFighters();
+    const contextFighters = getContextFighters();
+    const filteredFighters = filterFightersByStatus(contextFighters);
     const sortedFighters = sortFighters(filteredFighters);
 
     // 1. Update Labels & Headers for Promotion vs Season
@@ -601,8 +691,8 @@ const CONTRIBUTORS = [
     // 2. Update KPI Summary Cards with Official Sheet Accuracy
     renderKPIs(filteredFighters, allTabFighters.length, catData);
 
-    // 3. Update Status Pill Counters
-    renderPillCounters();
+    // 3. Update Status Pill Counters (reuses single search+group pass)
+    renderPillCounters(contextFighters);
 
     // 4. Update Header Sort Indicators
     renderSortHeaders();
@@ -670,7 +760,11 @@ const CONTRIBUTORS = [
     // Use the EXACT official groupStats values directly from Google Sheets
     if (isSpecificGroup && !isFilteredBySearchOrStatus && groupStats[state.selectedGroup]) {
       const gs = groupStats[state.selectedGroup];
-      displayRecord = `${Number(gs.wins).toLocaleString()}-${Number(gs.losses).toLocaleString()}-${Number(gs.draws).toLocaleString()} (${Number(gs.nc).toLocaleString()} NC)`;
+      const gsWins = Number(gs.wins) || 0;
+      const gsLosses = Number(gs.losses) || 0;
+      const gsDraws = Number(gs.draws) || 0;
+      const gsNc = Number(gs.nc) || 0;
+      displayRecord = `${gsWins.toLocaleString()}-${gsLosses.toLocaleString()}-${gsDraws.toLocaleString()} (${gsNc.toLocaleString()} NC)`;
       displayWinPct = formatWinPct(gs.winPct);
       winPctSubtext = 'Official Google Sheet metric';
     }
@@ -714,27 +808,17 @@ const CONTRIBUTORS = [
     elements.kpiChampsSub.textContent = `${activeChamps} active, ${inactiveChamps} inactive`;
   }
 
-  function renderPillCounters() {
-    const catData = state.data[state.currentTab] || { fighters: [] };
-    const list = catData.fighters || [];
-    const term = state.searchTerm.toLowerCase();
-    const group = state.selectedGroup;
+  function renderPillCounters(matchingContext) {
+    const list = matchingContext || getContextFighters();
 
-    // Filter by search & group (independent of status pill) to get counts for each pill
-    const matchingContext = list.filter(f => {
-      if (term && !f.name.toLowerCase().includes(term)) return false;
-      if (group !== 'all' && f.group !== group) return false;
-      return true;
-    });
-
-    let countAll = matchingContext.length;
+    let countAll = list.length;
     let countActive = 0;
     let countChampActive = 0;
     let countChampInactive = 0;
     let countReleased = 0;
 
-    for (let i = 0; i < matchingContext.length; i++) {
-      const st = matchingContext[i].status;
+    for (let i = 0; i < list.length; i++) {
+      const st = list[i].status;
       if (st === 'active') {
         countActive++;
       } else if (st === 'champion_active' || st === 'champion') {
@@ -758,8 +842,10 @@ const CONTRIBUTORS = [
       const col = th.getAttribute('data-col');
       if (col === state.sortColumn) {
         th.setAttribute('data-sort', state.sortDirection);
+        th.setAttribute('aria-sort', state.sortDirection === 'asc' ? 'ascending' : 'descending');
       } else {
         th.removeAttribute('data-sort');
+        th.setAttribute('aria-sort', 'none');
       }
     });
   }
@@ -949,18 +1035,18 @@ const CONTRIBUTORS = [
   // ==========================================================================
 
   function syncTabUI() {
-    if (state.currentTab === 'regional') {
-      elements.tabRegional.classList.add('active');
-      elements.tabDwcs.classList.remove('active');
-    } else {
-      elements.tabDwcs.classList.add('active');
-      elements.tabRegional.classList.remove('active');
-    }
+    const isRegional = state.currentTab === 'regional';
+    elements.tabRegional.classList.toggle('active', isRegional);
+    elements.tabRegional.setAttribute('aria-selected', isRegional ? 'true' : 'false');
+    elements.tabDwcs.classList.toggle('active', !isRegional);
+    elements.tabDwcs.setAttribute('aria-selected', !isRegional ? 'true' : 'false');
   }
 
   function syncStatusPillUI() {
     elements.statusPills.forEach(p => {
-      p.classList.toggle('active', p.getAttribute('data-status') === state.selectedStatus);
+      const isSelected = p.getAttribute('data-status') === state.selectedStatus;
+      p.classList.toggle('active', isSelected);
+      p.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
     });
   }
 
@@ -1046,7 +1132,11 @@ const CONTRIBUTORS = [
 
     const query = params.toString();
     const newUrl = `${window.location.pathname}${query ? '?' + query : ''}${window.location.hash || ''}`;
-    window.history.replaceState(null, '', newUrl);
+    try {
+      window.history.replaceState(null, '', newUrl);
+    } catch (e) {
+      // Ignore History API security/rate-limit errors (e.g. Safari or restricted origins)
+    }
   }
 
   // ==========================================================================
@@ -1288,12 +1378,24 @@ const CONTRIBUTORS = [
 
   function resetChartChecksForCurrentMode() {
     if (chartState.mode === 'compare') {
-      const items = getCompareGroupItems();
-      chartState.checkedGroups = new Set(items.map(i => i.name));
+      // Select all unfiltered groups so disabling a data filter cleanly restores them
+      chartState.checkedGroups = new Set(getSortedGroupNames(state.currentTab));
     } else {
-      const fighters = getSingleGroupFighters(chartState.selectedGroup);
-      chartState.checkedFighters = new Set(fighters.map(f => f.key));
+      const catData = state.data[state.currentTab] || { fighters: [] };
+      const allGroupFighterKeys = [];
+      (catData.fighters || []).forEach((f, idx) => {
+        if (f.group === chartState.selectedGroup) {
+          allGroupFighterKeys.push(`${idx}::${f.name}`);
+        }
+      });
+      chartState.checkedFighters = new Set(allGroupFighterKeys);
     }
+  }
+
+  function getActiveChartItems() {
+    return chartState.mode === 'compare'
+      ? getCompareGroupItems()
+      : getSingleGroupFighters(chartState.selectedGroup);
   }
 
   function updateChartModalChrome() {
@@ -1323,10 +1425,14 @@ const CONTRIBUTORS = [
     }
 
     elements.chartThemeBtns.forEach(btn => {
-      btn.classList.toggle('active', btn.getAttribute('data-chart-theme') === chartState.theme);
+      const isActive = btn.getAttribute('data-chart-theme') === chartState.theme;
+      btn.classList.toggle('active', isActive);
+      btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
     });
     elements.chartSortBtns.forEach(btn => {
-      btn.classList.toggle('active', btn.getAttribute('data-chart-sort') === chartState.sortBy);
+      const isActive = btn.getAttribute('data-chart-sort') === chartState.sortBy;
+      btn.classList.toggle('active', isActive);
+      btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
     });
     if (elements.chartFilterBtns) {
       elements.chartFilterBtns.forEach(btn => {
@@ -1351,20 +1457,33 @@ const CONTRIBUTORS = [
     }
   }
 
-  function renderChartChecklist() {
-    if (!elements.chartChecklist) return;
+  function updateChartChecklistSummary(selectedItems, totalItems) {
     const isCompare = chartState.mode === 'compare';
     const isDwcs = state.currentTab === 'dwcs';
+    const titleText = isCompare
+      ? (isDwcs ? 'Select Seasons' : 'Select Promotions')
+      : 'Select Fighters';
+
+    if (elements.chartChecklistTitle) {
+      elements.chartChecklistTitle.textContent = titleText;
+    }
+    if (elements.chartSelectedCount) {
+      elements.chartSelectedCount.textContent = `${selectedItems}/${totalItems}`;
+    }
+  }
+
+  function renderChartChecklist(precomputedItems) {
+    if (!elements.chartChecklist) return [];
+    const isCompare = chartState.mode === 'compare';
+    const items = precomputedItems || getActiveChartItems();
 
     elements.chartChecklist.innerHTML = '';
     const fragment = document.createDocumentFragment();
 
-    let totalItems = 0;
+    const totalItems = items.length;
     let selectedItems = 0;
 
     if (isCompare) {
-      const items = getCompareGroupItems();
-      totalItems = items.length;
       items.forEach(item => {
         const checked = chartState.checkedGroups.has(item.name);
         if (checked) selectedItems++;
@@ -1397,9 +1516,7 @@ const CONTRIBUTORS = [
         fragment.appendChild(label);
       });
     } else {
-      const fighters = getSingleGroupFighters(chartState.selectedGroup);
-      totalItems = fighters.length;
-      fighters.forEach(f => {
+      items.forEach(f => {
         const checked = chartState.checkedFighters.has(f.key);
         if (checked) selectedItems++;
 
@@ -1433,18 +1550,24 @@ const CONTRIBUTORS = [
     }
 
     elements.chartChecklist.appendChild(fragment);
+    updateChartChecklistSummary(selectedItems, totalItems);
+    return items;
+  }
 
-    if (elements.chartChecklistLabel) {
-      const titleText = isCompare
-        ? (isDwcs ? 'Select Seasons' : 'Select Promotions')
-        : 'Select Fighters';
-      elements.chartChecklistLabel.innerHTML = `${titleText} <span class="chart-selected-badge" id="chart-selected-count">${selectedItems}/${totalItems}</span>`;
-    }
+  function getChartModalFocusableElements() {
+    if (!elements.chartModal) return [];
+    const selector = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
+    return Array.from(elements.chartModal.querySelectorAll(selector)).filter(el => {
+      if (el.closest('.hidden')) return false;
+      const style = window.getComputedStyle(el);
+      return style.display !== 'none' && style.visibility !== 'hidden';
+    });
   }
 
   function openChartModal(mode) {
-    if (!elements.chartModal) return;
+    if (!elements.chartModal || state.loadStatus !== 'ready') return;
 
+    lastFocusedBeforeModal = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     chartState.isOpen = true;
     chartState.mode = mode || (state.selectedGroup !== 'all' ? 'single' : 'compare');
     chartState.activePreset = null;
@@ -1460,18 +1583,34 @@ const CONTRIBUTORS = [
     populateChartGroupSelect();
     resetChartChecksForCurrentMode();
     updateChartModalChrome();
-    renderChartChecklist();
-    renderChartCanvas();
+    const items = renderChartChecklist();
+    renderChartCanvas(items);
 
     elements.chartModal.classList.remove('hidden');
     document.body.classList.add('modal-open');
+
+    if (elements.chartModalClose) {
+      elements.chartModalClose.focus();
+    } else {
+      const dialog = elements.chartModal.querySelector('.modal-dialog');
+      if (dialog) dialog.focus();
+    }
   }
 
   function closeChartModal() {
     if (!elements.chartModal) return;
     chartState.isOpen = false;
+    if (chartTitleRafId !== null) {
+      cancelAnimationFrame(chartTitleRafId);
+      chartTitleRafId = null;
+    }
     elements.chartModal.classList.add('hidden');
     document.body.classList.remove('modal-open');
+
+    if (lastFocusedBeforeModal && document.contains(lastFocusedBeforeModal)) {
+      lastFocusedBeforeModal.focus();
+    }
+    lastFocusedBeforeModal = null;
   }
 
   function setChartMode(mode) {
@@ -1482,8 +1621,8 @@ const CONTRIBUTORS = [
     populateChartGroupSelect();
     resetChartChecksForCurrentMode();
     updateChartModalChrome();
-    renderChartChecklist();
-    renderChartCanvas();
+    const items = renderChartChecklist();
+    renderChartCanvas(items);
   }
 
   function applyChartPreset(preset) {
@@ -1504,8 +1643,8 @@ const CONTRIBUTORS = [
     chartState.activePreset = preset;
     chartState.checkedGroups = nextSet;
     updateChartModalChrome();
-    renderChartChecklist();
-    renderChartCanvas();
+    renderChartChecklist(items);
+    renderChartCanvas(items);
   }
 
   function formatChartFooterDate(isoString) {
@@ -1533,22 +1672,47 @@ const CONTRIBUTORS = [
     ctx.closePath();
   }
 
+  function splitLongCanvasWord(ctx, word, maxWidth) {
+    if (ctx.measureText(word).width <= maxWidth) return [word];
+    const parts = [];
+    let chunk = '';
+    for (let i = 0; i < word.length; i++) {
+      const next = chunk + word[i];
+      if (chunk && ctx.measureText(next).width > maxWidth) {
+        parts.push(chunk);
+        chunk = word[i];
+      } else {
+        chunk = next;
+      }
+    }
+    if (chunk) parts.push(chunk);
+    return parts;
+  }
+
   function wrapCanvasText(ctx, text, maxWidth) {
     const words = String(text || '').split(/\s+/).filter(Boolean);
     if (words.length === 0) return [''];
     const lines = [];
-    let current = words[0];
+    let current = '';
 
-    for (let i = 1; i < words.length; i++) {
-      const candidate = `${current} ${words[i]}`;
-      if (ctx.measureText(candidate).width <= maxWidth) {
-        current = candidate;
-      } else {
-        lines.push(current);
-        current = words[i];
+    for (let i = 0; i < words.length; i++) {
+      const segments = splitLongCanvasWord(ctx, words[i], maxWidth);
+      for (let j = 0; j < segments.length; j++) {
+        const seg = segments[j];
+        if (!current) {
+          current = seg;
+        } else {
+          const candidate = `${current} ${seg}`;
+          if (ctx.measureText(candidate).width <= maxWidth) {
+            current = candidate;
+          } else {
+            lines.push(current);
+            current = seg;
+          }
+        }
       }
     }
-    lines.push(current);
+    if (current) lines.push(current);
     return lines;
   }
 
@@ -1570,7 +1734,7 @@ const CONTRIBUTORS = [
     }
   }
 
-  function renderChartCanvas() {
+  function renderChartCanvas(precomputedItems) {
     const canvas = elements.chartCanvas;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -1580,11 +1744,12 @@ const CONTRIBUTORS = [
     const isDwcs = state.currentTab === 'dwcs';
     const isEditorial = chartState.theme === 'editorial';
 
+    const sourceItems = precomputedItems || getActiveChartItems();
     let rows = [];
     if (isCompare) {
-      rows = getCompareGroupItems().filter(item => chartState.checkedGroups.has(item.name));
+      rows = sourceItems.filter(item => chartState.checkedGroups.has(item.name));
     } else {
-      rows = getSingleGroupFighters(chartState.selectedGroup)
+      rows = sourceItems
         .filter(f => chartState.checkedFighters.has(f.key))
         .map(f => ({
           name: f.isChampion ? `🏆 ${f.name}` : f.name,
@@ -1655,9 +1820,9 @@ const CONTRIBUTORS = [
         };
 
     const fontStack = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
-    const scale = 2;
     const width = 860;
     const padX = 36;
+    const contentWidth = width - padX * 2;
     const accentBarHeight = 4;
     const eyebrowTop = 22;
     const eyebrowHeight = 20;
@@ -1668,17 +1833,20 @@ const CONTRIBUTORS = [
 
     const rawTitle = (elements.chartTitleInput && elements.chartTitleInput.value.trim()) || getDefaultChartTitle();
     ctx.font = `800 22px ${fontStack}`;
-    const titleLines = wrapCanvasText(ctx, rawTitle, width - padX * 2);
+    const titleLines = wrapCanvasText(ctx, rawTitle, contentWidth);
     const titleLineHeight = 28;
     const titleBlockHeight = titleLines.length * titleLineHeight;
 
     const sortLabel = chartState.sortBy === 'wins' ? 'UFC Wins' : 'UFC Win %';
     const filterLabels = getActiveChartFilterLabels();
+    const compareUnit = rows.length === 1
+      ? (isDwcs ? 'Season' : 'Organization')
+      : (isDwcs ? 'Seasons' : 'Organizations');
     const subtitleParts = isCompare
       ? [
           isDwcs ? 'Contender Series' : 'Regional Champions',
           ...filterLabels,
-          `${rows.length} ${isDwcs ? 'Seasons' : 'Organizations'}`,
+          `${rows.length} ${compareUnit}`,
           `Sorted by ${sortLabel}`
         ]
       : [
@@ -1692,8 +1860,14 @@ const CONTRIBUTORS = [
     const topHeaderHeight = titleTop + titleBlockHeight + subtitleBlockHeight + colHeaderHeight;
     const totalHeight = topHeaderHeight + (rows.length * rowHeight) + bottomFooterHeight;
 
-    canvas.width = width * scale;
-    canvas.height = totalHeight * scale;
+    // Dynamically cap backing-store scale to avoid exceeding mobile Safari's ~16.7MP canvas limit
+    let scale = 2;
+    if (width * totalHeight * scale * scale > MAX_CANVAS_AREA) {
+      scale = Math.max(1, Math.floor(Math.sqrt(MAX_CANVAS_AREA / (width * totalHeight)) * 100) / 100);
+    }
+
+    canvas.width = Math.round(width * scale);
+    canvas.height = Math.round(totalHeight * scale);
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
 
     if (elements.chartDimensionsHint) {
@@ -1721,13 +1895,13 @@ const CONTRIBUTORS = [
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     titleLines.forEach((line, idx) => {
-      ctx.fillText(line, padX, titleTop + idx * titleLineHeight);
+      ctx.fillText(line, padX, titleTop + idx * titleLineHeight, contentWidth);
     });
 
     // Subtitle
     ctx.fillStyle = palette.subtitle;
     ctx.font = `500 13px ${fontStack}`;
-    ctx.fillText(subtitleText, padX, titleTop + titleBlockHeight + 4);
+    ctx.fillText(subtitleText, padX, titleTop + titleBlockHeight + 4, contentWidth);
 
     // Column geometry (left to right: Rank | Name | Metric Pill | Win % Bar)
     const rankX = padX;
@@ -1820,14 +1994,14 @@ const CONTRIBUTORS = [
 
       if (isCompare) {
         ctx.font = `700 13px ${fontStack}`;
-        ctx.fillText(String(row.wins), pillColX + pillColW / 2, rowCenterY);
+        ctx.fillText(String(row.wins), pillColX + pillColW / 2, rowCenterY, pillW - 8);
       } else {
         const hasNc = row.nc > 0;
         const recordStr = hasNc
           ? `${row.wins}-${row.losses}-${row.draws} (${row.nc} NC)`
           : `${row.wins}-${row.losses}-${row.draws}`;
         ctx.font = `700 ${hasNc ? '11px' : '12.5px'} ${fontStack}`;
-        ctx.fillText(recordStr, pillColX + pillColW / 2, rowCenterY);
+        ctx.fillText(recordStr, pillColX + pillColW / 2, rowCenterY, pillW - 8);
       }
 
       // Column 4: Rounded UFC Win % Bar with Inside/Outside Label
@@ -1886,7 +2060,22 @@ const CONTRIBUTORS = [
     ctx.font = `italic 11.5px ${fontStack}`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(footerText, padX, footerStartY + 32);
+    ctx.fillText(footerText, padX, footerStartY + 32, contentWidth);
+  }
+
+  function triggerPngDownloadFromDataUrl(canvas, filename) {
+    try {
+      const dataUrl = canvas.toDataURL('image/png');
+      if (!dataUrl || dataUrl === 'data:,') return;
+      const link = document.createElement('a');
+      link.href = dataUrl;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    } catch (e) {
+      console.error('Failed to export PNG via data URL:', e);
+    }
   }
 
   function downloadChartPng() {
@@ -1901,7 +2090,10 @@ const CONTRIBUTORS = [
 
     if (typeof canvas.toBlob === 'function') {
       canvas.toBlob((blob) => {
-        if (!blob) return;
+        if (!blob) {
+          triggerPngDownloadFromDataUrl(canvas, filename);
+          return;
+        }
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
@@ -1912,12 +2104,7 @@ const CONTRIBUTORS = [
         setTimeout(() => URL.revokeObjectURL(url), 1000);
       }, 'image/png');
     } else {
-      const link = document.createElement('a');
-      link.href = canvas.toDataURL('image/png');
-      link.download = filename;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+      triggerPngDownloadFromDataUrl(canvas, filename);
     }
   }
 
@@ -1966,15 +2153,29 @@ const CONTRIBUTORS = [
     elements.tabRegional.addEventListener('click', () => switchTab('regional'));
     elements.tabDwcs.addEventListener('click', () => switchTab('dwcs'));
 
-    // Search Input
+    // Search Input (debounced rendering & URL syncing)
     elements.searchInput.addEventListener('input', (e) => {
-      state.searchTerm = e.target.value.trim();
-      render();
-      syncUrlState();
+      const value = e.target.value.trim();
+      state.searchTerm = value;
+      if (elements.searchClear) {
+        elements.searchClear.classList.toggle('hidden', !value);
+      }
+      if (searchDebounceTimer !== null) {
+        clearTimeout(searchDebounceTimer);
+      }
+      searchDebounceTimer = setTimeout(() => {
+        searchDebounceTimer = null;
+        render();
+        syncUrlState();
+      }, SEARCH_DEBOUNCE_MS);
     });
 
     // Clear Search Button
     elements.searchClear.addEventListener('click', () => {
+      if (searchDebounceTimer !== null) {
+        clearTimeout(searchDebounceTimer);
+        searchDebounceTimer = null;
+      }
       state.searchTerm = '';
       elements.searchInput.value = '';
       elements.searchInput.focus();
@@ -2017,10 +2218,17 @@ const CONTRIBUTORS = [
         const targetOption = elements.groupSelectMenu.querySelector('.custom-select-option.selected') ||
           elements.groupSelectMenu.querySelector('.custom-select-option');
         if (targetOption) targetOption.focus();
+      } else if (e.key === 'Tab' && isDropdownOpen()) {
+        closeDropdown();
       }
     });
 
     elements.groupSelectMenu.addEventListener('keydown', (e) => {
+      if (e.key === 'Tab') {
+        closeDropdown();
+        return;
+      }
+
       const options = Array.from(elements.groupSelectMenu.querySelectorAll('.custom-select-option'));
       const activeIndex = options.indexOf(document.activeElement);
 
@@ -2050,7 +2258,7 @@ const CONTRIBUTORS = [
       }
     });
 
-    // Close dropdown or chart modal on Escape key
+    // Global keyboard handling: Escape to close dropdown/modal, Tab trap inside chart modal
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         if (chartState.isOpen) {
@@ -2059,15 +2267,31 @@ const CONTRIBUTORS = [
           closeDropdown();
           elements.groupSelectTrigger.focus();
         }
+      } else if (e.key === 'Tab' && chartState.isOpen) {
+        const focusables = getChartModalFocusableElements();
+        if (focusables.length === 0) {
+          e.preventDefault();
+          return;
+        }
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey) {
+          if (document.activeElement === first || !elements.chartModal.contains(document.activeElement)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (document.activeElement === last || !elements.chartModal.contains(document.activeElement)) {
+          e.preventDefault();
+          first.focus();
+        }
       }
     });
 
     // Status Pills
     elements.statusPills.forEach(pill => {
       pill.addEventListener('click', () => {
-        elements.statusPills.forEach(p => p.classList.remove('active'));
-        pill.classList.add('active');
         state.selectedStatus = pill.getAttribute('data-status');
+        syncStatusPillUI();
         render();
         syncUrlState();
       });
@@ -2077,20 +2301,28 @@ const CONTRIBUTORS = [
     elements.resetFiltersBtn.addEventListener('click', resetFilters);
     elements.emptyResetBtn.addEventListener('click', resetFilters);
 
-    // Table Header Sorting
+    // Table Header Sorting (click + keyboard Enter/Space)
+    function handleSortColumn(col) {
+      if (!col) return;
+      if (state.sortColumn === col) {
+        state.sortDirection = state.sortDirection === 'asc' ? 'desc' : 'asc';
+      } else {
+        state.sortColumn = col;
+        state.sortDirection = (col === 'wins' || col === 'losses' || col === 'winRate' || col === 'draws' || col === 'nc') ? 'desc' : 'asc';
+      }
+      render();
+      syncUrlState();
+    }
+
     elements.thHeaders.forEach(th => {
       th.addEventListener('click', () => {
-        const col = th.getAttribute('data-col');
-        if (state.sortColumn === col) {
-          // Toggle direction
-          state.sortDirection = state.sortDirection === 'asc' ? 'desc' : 'asc';
-        } else {
-          state.sortColumn = col;
-          // Set smart default direction: descending for stats/wins, ascending for names/strings/status
-          state.sortDirection = (col === 'wins' || col === 'losses' || col === 'winRate' || col === 'draws' || col === 'nc') ? 'desc' : 'asc';
+        handleSortColumn(th.getAttribute('data-col'));
+      });
+      th.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          handleSortColumn(th.getAttribute('data-col'));
         }
-        render();
-        syncUrlState();
       });
     });
 
@@ -2131,7 +2363,13 @@ const CONTRIBUTORS = [
     if (elements.chartTitleInput) {
       elements.chartTitleInput.addEventListener('input', () => {
         chartState.titleManuallyEdited = true;
-        renderChartCanvas();
+        if (chartTitleRafId !== null) {
+          cancelAnimationFrame(chartTitleRafId);
+        }
+        chartTitleRafId = requestAnimationFrame(() => {
+          chartTitleRafId = null;
+          renderChartCanvas();
+        });
       });
     }
 
@@ -2141,8 +2379,8 @@ const CONTRIBUTORS = [
         chartState.titleManuallyEdited = false;
         resetChartChecksForCurrentMode();
         updateChartModalChrome();
-        renderChartChecklist();
-        renderChartCanvas();
+        const items = renderChartChecklist();
+        renderChartCanvas(items);
       });
     }
 
@@ -2158,8 +2396,8 @@ const CONTRIBUTORS = [
       btn.addEventListener('click', () => {
         chartState.sortBy = btn.getAttribute('data-chart-sort') || 'winPct';
         updateChartModalChrome();
-        renderChartChecklist();
-        renderChartCanvas();
+        const items = renderChartChecklist();
+        renderChartCanvas(items);
       });
     });
 
@@ -2175,25 +2413,15 @@ const CONTRIBUTORS = [
             return;
           }
 
-          if (chartState.mode === 'compare') {
-            if (chartState.activePreset) {
-              applyChartPreset(chartState.activePreset);
-              return;
-            }
-            const validNames = new Set(getCompareGroupItems().map(i => i.name));
-            chartState.checkedGroups = new Set(
-              Array.from(chartState.checkedGroups).filter(name => validNames.has(name))
-            );
-          } else {
-            const validKeys = new Set(getSingleGroupFighters(chartState.selectedGroup).map(f => f.key));
-            chartState.checkedFighters = new Set(
-              Array.from(chartState.checkedFighters).filter(key => validKeys.has(key))
-            );
+          if (chartState.mode === 'compare' && chartState.activePreset) {
+            applyChartPreset(chartState.activePreset);
+            return;
           }
 
+          // Preserve underlying user selection set so toggling a data filter OFF restores prior selections
           updateChartModalChrome();
-          renderChartChecklist();
-          renderChartCanvas();
+          const items = renderChartChecklist();
+          renderChartCanvas(items);
         });
       });
     }
@@ -2203,8 +2431,8 @@ const CONTRIBUTORS = [
         chartState.activePreset = null;
         resetChartChecksForCurrentMode();
         updateChartModalChrome();
-        renderChartChecklist();
-        renderChartCanvas();
+        const items = renderChartChecklist();
+        renderChartCanvas(items);
       });
     }
 
@@ -2217,8 +2445,8 @@ const CONTRIBUTORS = [
           chartState.checkedFighters.clear();
         }
         updateChartModalChrome();
-        renderChartChecklist();
-        renderChartCanvas();
+        const items = renderChartChecklist();
+        renderChartCanvas(items);
       });
     }
 
@@ -2242,7 +2470,12 @@ const CONTRIBUTORS = [
           targetSet.delete(key);
         }
         updateChartModalChrome();
-        renderChartChecklist();
+        const checkboxes = elements.chartChecklist.querySelectorAll('input[type="checkbox"]');
+        let selectedCount = 0;
+        checkboxes.forEach(input => {
+          if (input.checked) selectedCount++;
+        });
+        updateChartChecklistSummary(selectedCount, checkboxes.length);
         renderChartCanvas();
       });
     }
@@ -2257,6 +2490,11 @@ const CONTRIBUTORS = [
 
   function switchTab(tabName) {
     if (state.currentTab === tabName) return;
+
+    if (searchDebounceTimer !== null) {
+      clearTimeout(searchDebounceTimer);
+      searchDebounceTimer = null;
+    }
 
     closeDropdown();
     state.currentTab = tabName;
@@ -2277,6 +2515,11 @@ const CONTRIBUTORS = [
   }
 
   function resetFilters() {
+    if (searchDebounceTimer !== null) {
+      clearTimeout(searchDebounceTimer);
+      searchDebounceTimer = null;
+    }
+
     closeDropdown();
     state.searchTerm = '';
     state.selectedGroup = 'all';

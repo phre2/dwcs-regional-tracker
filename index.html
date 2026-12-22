@@ -21,6 +21,17 @@
   <meta name="twitter:description" content="Tracking the UFC performance of MMA regional champions compared to DWCS contract winners.">
   <meta name="twitter:image" content="https://phre2.github.io/dwcs-regional-tracker/header-v2.jpg">
 
+  <!-- Prevent theme FOUC before first paint -->
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('app_theme');
+        var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.setAttribute('data-theme', saved || (prefersDark ? 'dark' : 'light'));
+      } catch (e) {}
+    })();
+  </script>
+
   <!-- Stylesheet -->
   <link rel="stylesheet" href="style.css">
 
@@ -31,8 +42,8 @@
 <body>
 
   <!-- Theme Toggle Button -->
-  <button id="theme-toggle" class="theme-toggle" aria-label="Toggle Dark/Light Mode" title="Toggle theme">
-    <span class="theme-icon" id="theme-icon">🌙</span>
+  <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Toggle Dark/Light Mode" title="Toggle theme">
+    <span class="theme-icon" id="theme-icon" aria-hidden="true">🌙</span>
   </button>
 
   <div class="container">
@@ -41,33 +52,33 @@
       <div class="hero-header">
         <div class="hero-brand">
           <div class="hero-logo-container">
-            <img class="hero-logo" src="icon.png" alt="UFC Tracker Logo" width="32" height="32">
+            <img class="hero-logo" src="icon.png" alt="UFC Tracker Logo" width="48" height="48" decoding="async">
           </div>
           <div class="hero-titles">
             <h1 class="app-title">Regional Champions &amp; DWCS &mdash; UFC Record Tracker</h1>
             <p class="app-subtitle">
               Tracking the UFC performance of MMA regional champions compared to DWCS contract winners. Created by 
-              <a href="https://twitter.com/phre" target="_blank" rel="noopener noreferrer" class="twitter-link">@phre</a>.
+              <a href="https://x.com/phre" target="_blank" rel="noopener noreferrer" class="twitter-link">@phre</a>.
             </p>
           </div>
         </div>
 
         <div class="metadata-bar">
           <div class="update-badge" id="update-badge">
-            <span class="pulse-dot"></span>
-            <span id="update-text">Loading latest data...</span>
+            <span class="pulse-dot" aria-hidden="true"></span>
+            <span id="update-text" aria-live="polite">Loading latest data...</span>
           </div>
         </div>
       </div>
     </header>
 
     <!-- Navigation Tabs -->
-    <nav class="tabs-nav" aria-label="Section navigation">
-      <button class="tab-button active" id="tab-regional" data-tab="regional">
+    <nav class="tabs-nav" aria-label="Section navigation" role="tablist">
+      <button class="tab-button active" id="tab-regional" data-tab="regional" type="button" role="tab" aria-selected="true">
         <span class="tab-label">Regional Champions</span>
         <span class="tab-count" id="count-regional">-</span>
       </button>
-      <button class="tab-button" id="tab-dwcs" data-tab="dwcs">
+      <button class="tab-button" id="tab-dwcs" data-tab="dwcs" type="button" role="tab" aria-selected="false">
         <span class="tab-label">DWCS (Contender Series)</span>
         <span class="tab-count" id="count-dwcs">-</span>
       </button>
@@ -79,7 +90,7 @@
         <div class="kpi-card">
           <div class="kpi-header">
             <span class="kpi-title">Total Fighters</span>
-            <span class="kpi-icon">👥</span>
+            <span class="kpi-icon" aria-hidden="true">👥</span>
           </div>
           <div class="kpi-value" id="kpi-total-fighters">-</div>
           <div class="kpi-subtext" id="kpi-fighters-sub">Matching filters</div>
@@ -88,7 +99,7 @@
         <div class="kpi-card">
           <div class="kpi-header">
             <span class="kpi-title">Overall UFC Record</span>
-            <span class="kpi-icon">🥊</span>
+            <span class="kpi-icon" aria-hidden="true">🥊</span>
           </div>
           <div class="kpi-value" id="kpi-record">-</div>
           <div class="kpi-subtext">W - L - D (NC)</div>
@@ -97,7 +108,7 @@
         <div class="kpi-card">
           <div class="kpi-header">
             <span class="kpi-title">Win Percentage</span>
-            <span class="kpi-icon">📈</span>
+            <span class="kpi-icon" aria-hidden="true">📈</span>
           </div>
           <div class="kpi-value highlight-accent" id="kpi-win-pct">-</div>
           <div class="kpi-subtext" id="kpi-win-pct-sub">Wins / (Wins + Losses + Draws)</div>
@@ -106,7 +117,7 @@
         <div class="kpi-card">
           <div class="kpi-header">
             <span class="kpi-title">UFC Champions</span>
-            <span class="kpi-icon">🏆</span>
+            <span class="kpi-icon" aria-hidden="true">🏆</span>
           </div>
           <div class="kpi-value highlight-gold" id="kpi-champions">-</div>
           <div class="kpi-subtext" id="kpi-champs-sub">Champions &amp; Ex-Champions</div>
@@ -119,9 +130,9 @@
       <div class="toolbar-main">
         <!-- Instant Search -->
         <div class="search-box">
-          <span class="search-icon">🔍</span>
-          <input type="text" id="search-input" placeholder="Search fighter by name..." autocomplete="off" spellcheck="false">
-          <button id="search-clear" class="search-clear hidden" aria-label="Clear search" title="Clear search">✕</button>
+          <span class="search-icon" aria-hidden="true">🔍</span>
+          <input type="text" id="search-input" placeholder="Search fighter by name..." aria-label="Search fighter by name" autocomplete="off" spellcheck="false">
+          <button id="search-clear" class="search-clear hidden" type="button" aria-label="Clear search" title="Clear search">✕</button>
         </div>
 
         <!-- Custom Dropdown Filter for Group (Promotion / Season) -->
@@ -159,28 +170,28 @@
       <!-- Status Pills Filter -->
       <div class="status-pills-bar">
         <span class="status-filter-label">Status:</span>
-        <div class="status-pills" id="status-pills">
-          <button class="pill-btn active" data-status="all">
+        <div class="status-pills" id="status-pills" role="group" aria-label="Filter by UFC status">
+          <button class="pill-btn active" type="button" data-status="all" aria-pressed="true">
             <span>All</span>
             <span class="pill-count" id="pill-count-all">-</span>
           </button>
-          <button class="pill-btn" data-status="active">
-            <span class="pill-indicator indicator-active"></span>
+          <button class="pill-btn" type="button" data-status="active" aria-pressed="false">
+            <span class="pill-indicator indicator-active" aria-hidden="true"></span>
             <span>Active in UFC</span>
             <span class="pill-count" id="pill-count-active">-</span>
           </button>
-          <button class="pill-btn" data-status="champion_active">
-            <span class="pill-indicator indicator-champion-active"></span>
+          <button class="pill-btn" type="button" data-status="champion_active" aria-pressed="false">
+            <span class="pill-indicator indicator-champion-active" aria-hidden="true"></span>
             <span>UFC Champion / Ex-Champion (Active)</span>
             <span class="pill-count" id="pill-count-champion-active">-</span>
           </button>
-          <button class="pill-btn" data-status="champion_inactive">
-            <span class="pill-indicator indicator-champion-inactive"></span>
+          <button class="pill-btn" type="button" data-status="champion_inactive" aria-pressed="false">
+            <span class="pill-indicator indicator-champion-inactive" aria-hidden="true"></span>
             <span>Former UFC Champion (Inactive)</span>
             <span class="pill-count" id="pill-count-champion-inactive">-</span>
           </button>
-          <button class="pill-btn" data-status="released">
-            <span class="pill-indicator indicator-released"></span>
+          <button class="pill-btn" type="button" data-status="released" aria-pressed="false">
+            <span class="pill-indicator indicator-released" aria-hidden="true"></span>
             <span>No Longer in UFC</span>
             <span class="pill-count" id="pill-count-released">-</span>
           </button>
@@ -190,7 +201,7 @@
       <!-- Active Filter Status, Reset & Chart Actions -->
       <div class="filter-summary">
         <div class="filter-summary-left">
-          <span id="results-count">Showing - fighters</span>
+          <span id="results-count" aria-live="polite">Showing - fighters</span>
           <button id="reset-filters-btn" class="reset-filters-btn hidden" type="button">Reset all filters</button>
         </div>
         <div class="chart-trigger-group" id="chart-trigger-group">
@@ -207,23 +218,23 @@
     <!-- Data Table Container -->
     <main class="table-container">
       <!-- Loading State -->
-      <div id="loading-state" class="state-view">
-        <div class="spinner"></div>
+      <div id="loading-state" class="state-view" role="status" aria-live="polite">
+        <div class="spinner" aria-hidden="true"></div>
         <p class="state-message">Fetching and processing live records from Google Sheets...</p>
       </div>
 
       <!-- Error State -->
-      <div id="error-state" class="state-view hidden">
-        <div class="state-icon">⚠️</div>
+      <div id="error-state" class="state-view hidden" role="alert">
+        <div class="state-icon" aria-hidden="true">⚠️</div>
         <p class="state-message error-message" id="error-message">Unable to load data.</p>
-        <button id="retry-btn" class="btn-primary">Retry</button>
+        <button id="retry-btn" class="btn-primary" type="button">Retry</button>
       </div>
 
       <!-- Empty State -->
-      <div id="empty-state" class="state-view hidden">
-        <div class="state-icon">🔎</div>
+      <div id="empty-state" class="state-view hidden" role="status" aria-live="polite">
+        <div class="state-icon" aria-hidden="true">🔎</div>
         <p class="state-message">No fighters found matching your filters.</p>
-        <button id="empty-reset-btn" class="btn-secondary">Clear filters</button>
+        <button id="empty-reset-btn" class="btn-secondary" type="button">Clear filters</button>
       </div>
 
       <!-- Interactive Table -->
@@ -231,32 +242,32 @@
         <table class="data-table" id="fighters-table">
           <thead>
             <tr>
-              <th data-col="name" class="sortable col-name" scope="col">
-                <span class="th-content">Fighter <span class="sort-icon"></span></span>
+              <th data-col="name" class="sortable col-name" scope="col" tabindex="0" aria-sort="none">
+                <span class="th-content">Fighter <span class="sort-icon" aria-hidden="true"></span></span>
               </th>
-              <th data-col="group" class="sortable col-group" id="th-group" scope="col">
-                <span class="th-content"><span id="th-group-label">Promotion</span> <span class="sort-icon"></span></span>
+              <th data-col="group" class="sortable col-group" id="th-group" scope="col" tabindex="0" aria-sort="none">
+                <span class="th-content"><span id="th-group-label">Promotion</span> <span class="sort-icon" aria-hidden="true"></span></span>
               </th>
-              <th data-col="wins" class="sortable col-stat" scope="col" title="Wins in UFC">
-                <span class="th-content">W <span class="sort-icon"></span></span>
+              <th data-col="wins" class="sortable col-stat" scope="col" tabindex="0" aria-sort="none" title="Wins in UFC">
+                <span class="th-content">W <span class="sort-icon" aria-hidden="true"></span></span>
               </th>
-              <th data-col="losses" class="sortable col-stat" scope="col" title="Losses in UFC">
-                <span class="th-content">L <span class="sort-icon"></span></span>
+              <th data-col="losses" class="sortable col-stat" scope="col" tabindex="0" aria-sort="none" title="Losses in UFC">
+                <span class="th-content">L <span class="sort-icon" aria-hidden="true"></span></span>
               </th>
-              <th data-col="draws" class="sortable col-stat" scope="col" title="Draws in UFC">
-                <span class="th-content">D <span class="sort-icon"></span></span>
+              <th data-col="draws" class="sortable col-stat" scope="col" tabindex="0" aria-sort="none" title="Draws in UFC">
+                <span class="th-content">D <span class="sort-icon" aria-hidden="true"></span></span>
               </th>
-              <th data-col="nc" class="sortable col-stat" scope="col" title="No Contests in UFC">
-                <span class="th-content">NC <span class="sort-icon"></span></span>
+              <th data-col="nc" class="sortable col-stat" scope="col" tabindex="0" aria-sort="none" title="No Contests in UFC">
+                <span class="th-content">NC <span class="sort-icon" aria-hidden="true"></span></span>
               </th>
-              <th data-col="winRate" class="sortable col-stat col-winrate" scope="col" title="Win Rate: Wins / (Wins + Losses + Draws)">
-                <span class="th-content">Win % <span class="sort-icon"></span></span>
+              <th data-col="winRate" class="sortable col-stat col-winrate" scope="col" tabindex="0" aria-sort="none" title="Win Rate: Wins / (Wins + Losses + Draws)">
+                <span class="th-content">Win % <span class="sort-icon" aria-hidden="true"></span></span>
               </th>
-              <th data-col="method" class="sortable col-method hidden" id="th-method" scope="col" title="Contract Winning Method">
-                <span class="th-content">Method <span class="sort-icon"></span></span>
+              <th data-col="method" class="sortable col-method hidden" id="th-method" scope="col" tabindex="0" aria-sort="none" title="Contract Winning Method">
+                <span class="th-content">Method <span class="sort-icon" aria-hidden="true"></span></span>
               </th>
-              <th data-col="status" class="sortable col-status" scope="col">
-                <span class="th-content">Status <span class="sort-icon"></span></span>
+              <th data-col="status" class="sortable col-status" scope="col" tabindex="0" aria-sort="none">
+                <span class="th-content">Status <span class="sort-icon" aria-hidden="true"></span></span>
               </th>
             </tr>
           </thead>
@@ -304,7 +315,7 @@
 
   <!-- Contextual Chart Generator Modal -->
   <div id="chart-modal" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="chart-modal-heading">
-    <div class="modal-dialog">
+    <div class="modal-dialog" tabindex="-1">
       <div class="modal-header">
         <div class="modal-header-title">
           <span aria-hidden="true">📊</span>
@@ -341,16 +352,16 @@
               <div class="chart-field">
                 <span class="chart-field-label">Chart Theme</span>
                 <div class="chart-segmented" role="group" aria-label="Chart theme">
-                  <button type="button" class="chart-seg-btn active" data-chart-theme="editorial">Clean White</button>
-                  <button type="button" class="chart-seg-btn" data-chart-theme="amoled">AMOLED Dark</button>
+                  <button type="button" class="chart-seg-btn active" data-chart-theme="editorial" aria-pressed="true">Clean White</button>
+                  <button type="button" class="chart-seg-btn" data-chart-theme="amoled" aria-pressed="false">AMOLED Dark</button>
                 </div>
               </div>
 
               <div class="chart-field">
                 <span class="chart-field-label">Sort Rows By</span>
                 <div class="chart-segmented" role="group" aria-label="Chart sort order">
-                  <button type="button" class="chart-seg-btn active" data-chart-sort="winPct">UFC Win %</button>
-                  <button type="button" class="chart-seg-btn" data-chart-sort="wins">UFC Wins</button>
+                  <button type="button" class="chart-seg-btn active" data-chart-sort="winPct" aria-pressed="true">UFC Win %</button>
+                  <button type="button" class="chart-seg-btn" data-chart-sort="wins" aria-pressed="false">UFC Wins</button>
                 </div>
               </div>
             </div>
@@ -366,7 +377,7 @@
             <!-- Interactive Checklist -->
             <div class="chart-checklist-section">
               <div class="chart-checklist-header">
-                <span class="chart-field-label" id="chart-checklist-label">Select Promotions <span class="chart-selected-badge" id="chart-selected-count">0</span></span>
+                <span class="chart-field-label" id="chart-checklist-label"><span id="chart-checklist-title">Select Promotions</span> <span class="chart-selected-badge" id="chart-selected-count">0</span></span>
                 <div class="chart-bulk-actions">
                   <button type="button" id="chart-select-all" class="chart-text-btn">Select All</button>
                   <span class="chart-bulk-sep" aria-hidden="true">·</span>
@@ -375,9 +386,9 @@
               </div>
 
               <div class="chart-presets" id="chart-presets">
-                <button type="button" class="chart-preset-pill" data-preset="min30wins">Min. 30 UFC Wins</button>
-                <button type="button" class="chart-preset-pill" data-preset="min20fighters">Min. 20 Fighters</button>
-                <button type="button" class="chart-preset-pill" data-preset="min10fighters">Min. 10 Fighters</button>
+                <button type="button" class="chart-preset-pill" data-preset="min30wins" aria-pressed="false">Min. 30 UFC Wins</button>
+                <button type="button" class="chart-preset-pill" data-preset="min20fighters" aria-pressed="false">Min. 20 Fighters</button>
+                <button type="button" class="chart-preset-pill" data-preset="min10fighters" aria-pressed="false">Min. 10 Fighters</button>
               </div>
 
               <div class="chart-checklist" id="chart-checklist" role="group" aria-labelledby="chart-checklist-label">
@@ -395,7 +406,7 @@
 
             <div class="chart-preview-stage" id="chart-preview-stage">
               <canvas id="chart-canvas" class="chart-canvas"></canvas>
-              <div id="chart-preview-empty" class="chart-preview-empty hidden">
+              <div id="chart-preview-empty" class="chart-preview-empty hidden" role="status" aria-live="polite">
                 Select at least one item from the checklist to generate a chart.
               </div>
             </div>
