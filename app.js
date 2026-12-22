@@ -46,6 +46,20 @@ const CONTRIBUTORS = [
     }
   }
 
+  function trackEvent(eventName, eventData) {
+    try {
+      if (typeof window !== 'undefined' && window.umami && typeof window.umami.track === 'function') {
+        if (eventData && typeof eventData === 'object') {
+          window.umami.track(eventName, eventData);
+        } else {
+          window.umami.track(eventName);
+        }
+      }
+    } catch (e) {
+      // Ignore analytics errors (e.g. ad blockers or script restrictions)
+    }
+  }
+
   // Application State
   const state = {
     loadStatus: 'loading', // 'loading' | 'ready' | 'error'
@@ -184,6 +198,7 @@ const CONTRIBUTORS = [
       const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
       setTheme(newTheme);
       safeStorageSet('app_theme', newTheme);
+      trackEvent('ufc_theme_toggle', { theme: newTheme });
     });
   }
 
@@ -1589,6 +1604,11 @@ const CONTRIBUTORS = [
     elements.chartModal.classList.remove('hidden');
     document.body.classList.add('modal-open');
 
+    trackEvent('ufc_chart_open', {
+      tab: state.currentTab,
+      mode: chartState.mode
+    });
+
     if (elements.chartModalClose) {
       elements.chartModalClose.focus();
     } else {
@@ -2082,6 +2102,13 @@ const CONTRIBUTORS = [
     const canvas = elements.chartCanvas;
     if (!canvas || canvas.classList.contains('hidden')) return;
 
+    trackEvent('ufc_chart_download', {
+      mode: chartState.mode,
+      theme: chartState.theme,
+      active_only: chartState.filterActiveUfc,
+      champions_only: chartState.filterChampionsOnly
+    });
+
     const slugSource = chartState.mode === 'compare'
       ? (state.currentTab === 'dwcs' ? 'dwcs-seasons' : 'regional-promotions')
       : (chartState.selectedGroup || 'fighters');
@@ -2413,6 +2440,8 @@ const CONTRIBUTORS = [
             return;
           }
 
+          trackEvent('ufc_chart_filter', { filter: filterKey });
+
           if (chartState.mode === 'compare' && chartState.activePreset) {
             applyChartPreset(chartState.activePreset);
             return;
@@ -2452,7 +2481,10 @@ const CONTRIBUTORS = [
 
     elements.chartPresetBtns.forEach(btn => {
       btn.addEventListener('click', () => {
-        applyChartPreset(btn.getAttribute('data-preset'));
+        const preset = btn.getAttribute('data-preset');
+        if (!preset) return;
+        applyChartPreset(preset);
+        trackEvent('ufc_chart_filter', { filter: preset });
       });
     });
 
@@ -2484,6 +2516,12 @@ const CONTRIBUTORS = [
       elements.chartDownloadBtn.addEventListener('click', downloadChartPng);
     }
 
+    if (elements.communitySheetLink) {
+      elements.communitySheetLink.addEventListener('click', () => {
+        trackEvent('ufc_community_sheet_click');
+      });
+    }
+
     // Retry Button
     elements.retryBtn.addEventListener('click', fetchData);
   }
@@ -2512,6 +2550,7 @@ const CONTRIBUTORS = [
     // Re-render & sync URL
     render();
     syncUrlState();
+    trackEvent('ufc_tab_switch', { tab: tabName });
   }
 
   function resetFilters() {
