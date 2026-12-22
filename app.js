@@ -109,8 +109,8 @@ const CONTRIBUTORS = [
     'UD': { macro: 'Decision', method: 'Decision', detailed: 'Unanimous Decision' },
     'SD': { macro: 'Decision', method: 'Decision', detailed: 'Split Decision' },
     'MD': { macro: 'Decision', method: 'Decision', detailed: 'Majority Decision' },
-    'DRAW': { macro: 'Non-Win', method: 'DWCS Draw', detailed: 'DWCS Draw' },
-    'LOSS': { macro: 'Non-Win', method: 'DWCS Loss', detailed: 'DWCS Loss' }
+    'DRAW': { macro: 'Non-Win', method: 'Draw', detailed: 'Draw' },
+    'LOSS': { macro: 'Non-Win', method: 'Loss', detailed: 'Loss' }
   };
 
   const DWCS_METHOD_FILTER_GROUPS = [
@@ -142,8 +142,8 @@ const CONTRIBUTORS = [
         { value: 'ud', label: 'Unanimous Decision (UD)' },
         { value: 'sd', label: 'Split Decision (SD)' },
         { value: 'md', label: 'Majority Decision (MD)' },
-        { value: 'draw', label: 'DWCS Draw' },
-        { value: 'loss', label: 'DWCS Loss' }
+        { value: 'draw', label: 'Draw' },
+        { value: 'loss', label: 'Loss' }
       ]
     }
   ];
@@ -164,8 +164,8 @@ const CONTRIBUTORS = [
     ud: 'Unanimous Decision (UD)',
     sd: 'Split Decision (SD)',
     md: 'Majority Decision (MD)',
-    draw: 'DWCS Draw',
-    loss: 'DWCS Loss',
+    draw: 'Draw',
+    loss: 'Loss',
     other: DWCS_METHOD_OTHER
   };
 
@@ -185,8 +185,8 @@ const CONTRIBUTORS = [
         { key: 'KO', name: 'KO' },
         { key: 'Submission', name: 'Submission' },
         { key: 'Decision', name: 'Decision' },
-        { key: 'DWCS Draw', name: 'DWCS Draw' },
-        { key: 'DWCS Loss', name: 'DWCS Loss' },
+        { key: 'Draw', name: 'Draw' },
+        { key: 'Loss', name: 'Loss' },
         { key: DWCS_METHOD_OTHER, name: DWCS_METHOD_OTHER }
       ]
     },
@@ -202,8 +202,8 @@ const CONTRIBUTORS = [
         { key: 'Unanimous Decision', name: 'Unanimous Decision' },
         { key: 'Split Decision', name: 'Split Decision' },
         { key: 'Majority Decision', name: 'Majority Decision' },
-        { key: 'DWCS Draw', name: 'DWCS Draw' },
-        { key: 'DWCS Loss', name: 'DWCS Loss' },
+        { key: 'Draw', name: 'Draw' },
+        { key: 'Loss', name: 'Loss' },
         { key: DWCS_METHOD_OTHER, name: DWCS_METHOD_OTHER }
       ]
     }
@@ -271,8 +271,8 @@ const CONTRIBUTORS = [
       case 'ud': return info.detailed === 'Unanimous Decision';
       case 'sd': return info.detailed === 'Split Decision';
       case 'md': return info.detailed === 'Majority Decision';
-      case 'draw': return info.detailed === 'DWCS Draw';
-      case 'loss': return info.detailed === 'DWCS Loss';
+      case 'draw': return info.detailed === 'Draw';
+      case 'loss': return info.detailed === 'Loss';
       case 'other': return info.isOther;
       default: return true;
     }
@@ -283,7 +283,6 @@ const CONTRIBUTORS = [
 
   function initElements() {
     elements.themeToggle = document.getElementById('theme-toggle');
-    elements.themeIcon = document.getElementById('theme-icon');
     elements.updateBadge = document.getElementById('update-badge');
     elements.updateText = document.getElementById('update-text');
 
@@ -387,21 +386,23 @@ const CONTRIBUTORS = [
 
     setTheme(initialTheme);
 
-    elements.themeToggle.addEventListener('click', () => {
-      const currentTheme = document.documentElement.getAttribute('data-theme') || 'light';
-      const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
-      setTheme(newTheme);
-      safeStorageSet('app_theme', newTheme);
-      trackEvent('ufc_theme_toggle', { theme: newTheme });
-    });
+    if (elements.themeToggle) {
+      elements.themeToggle.addEventListener('click', () => {
+        const currentTheme = document.documentElement.getAttribute('data-theme') || 'light';
+        const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
+        setTheme(newTheme);
+        safeStorageSet('app_theme', newTheme);
+        trackEvent('ufc_theme_toggle', { theme: newTheme });
+      });
+    }
   }
 
   function setTheme(theme) {
     document.documentElement.setAttribute('data-theme', theme);
-    if (elements.themeIcon) {
-      elements.themeIcon.textContent = theme === 'dark' ? '🌞' : '🌙';
-      elements.themeToggle.setAttribute('title', theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode');
-      elements.themeToggle.setAttribute('aria-label', theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode');
+    if (elements.themeToggle) {
+      const label = theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme';
+      elements.themeToggle.setAttribute('title', label);
+      elements.themeToggle.setAttribute('aria-label', label);
     }
     // Re-apply thermal gradient to WIN % cells after theme changes
     refreshWinPctColors();

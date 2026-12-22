@@ -163,32 +163,54 @@ a:hover {
 }
 
 /* ==========================================================================
-   Theme Toggle Floating Button
+   Theme Toggle Button (Inline in Header)
    ========================================================================== */
 
 .theme-toggle {
-  position: fixed;
-  top: 16px;
-  right: 16px;
-  width: 44px;
-  height: 44px;
-  border-radius: var(--radius-full);
-  background-color: var(--bg-card);
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: var(--radius-md);
+  background-color: var(--bg-card-subtle);
   border: 1px solid var(--border-color);
   color: var(--text-main);
-  font-size: 20px;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  box-shadow: var(--shadow-md);
-  z-index: 1000;
-  transition: transform var(--transition-fast), background-color var(--transition-normal), border-color var(--transition-normal);
+  transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
 }
 
 .theme-toggle:hover {
-  transform: scale(1.08);
+  background-color: #e2e8f0;
   border-color: var(--border-hover);
+}
+
+[data-theme="dark"] .theme-toggle:hover {
+  background-color: var(--bg-hover);
+  border-color: var(--border-hover);
+}
+
+.theme-toggle:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-ring);
+}
+
+.theme-toggle .theme-icon-sun {
+  display: none;
+}
+
+.theme-toggle .theme-icon-moon {
+  display: block;
+}
+
+[data-theme="dark"] .theme-toggle .theme-icon-sun {
+  display: block;
+}
+
+[data-theme="dark"] .theme-toggle .theme-icon-moon {
+  display: none;
 }
 
 /* ==========================================================================
@@ -204,7 +226,7 @@ a:hover {
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  gap: 16px;
+  gap: 12px 16px;
   background-color: var(--bg-card);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-lg);
@@ -216,7 +238,8 @@ a:hover {
   display: flex;
   align-items: center;
   gap: 16px;
-  flex: 1 1 540px;
+  flex: 1 1 480px;
+  min-width: 0;
 }
 
 .hero-logo-container {
@@ -224,6 +247,7 @@ a:hover {
   height: 48px;
   min-width: 48px;
   min-height: 48px;
+  flex-shrink: 0;
   border-radius: 12px;
   overflow: hidden;
   display: flex;
@@ -242,6 +266,8 @@ a:hover {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  flex: 1;
+  min-width: 0;
 }
 
 .app-title {
@@ -1738,47 +1764,57 @@ body.modal-open {
    Responsive Media Queries
    ========================================================================== */
 
-@media (max-width: 1340px) {
-  .hero-header {
-    padding-right: 72px;
-  }
-}
-
 @media (max-width: 992px) {
   .kpi-grid {
     grid-template-columns: repeat(2, 1fr);
   }
 }
 
-@media (max-width: 768px) {
-  .app-header {
-    padding: 64px 0 16px;
-  }
-
+@media (max-width: 960px) {
   .hero-header {
-    flex-direction: column;
     align-items: flex-start;
-    padding: 16px;
   }
 
   .hero-brand {
+    order: 1;
+    flex: 1 1 0;
     align-items: flex-start;
-    flex: 0 0 auto;
+  }
+
+  .theme-toggle {
+    order: 2;
+    align-self: flex-start;
+  }
+
+  .metadata-bar {
+    order: 3;
+    flex: 0 0 100%;
     width: 100%;
+    margin-left: 0;
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 768px) {
+  .app-header {
+    padding: 16px 0 16px;
+  }
+
+  .hero-header {
+    padding: 16px;
+    gap: 12px;
+  }
+
+  .hero-brand {
+    gap: 12px;
   }
 
   .app-title {
-    font-size: 1.25rem;
+    font-size: 1.2rem;
   }
 
   .app-subtitle {
     font-size: 0.88rem;
-  }
-
-  .metadata-bar {
-    width: 100%;
-    margin-left: 0;
-    justify-content: flex-start;
   }
 
   .update-badge {
@@ -1868,11 +1904,8 @@ body.modal-open {
   }
 
   .theme-toggle {
-    top: 12px;
-    right: 12px;
     width: 44px;
     height: 44px;
-    font-size: 20px;
   }
 
   .filter-summary {
