@@ -79,6 +79,7 @@ const CONTRIBUTORS = [
     currentTab: 'regional', // 'regional' | 'dwcs'
     searchTerm: '',
     selectedGroup: 'all',
+    selectedMethod: 'all',
     selectedStatus: 'all', // 'all' | 'active' | 'champion_active' | 'champion_inactive' | 'released'
     sortColumn: 'wins',
     sortDirection: 'desc'
@@ -91,6 +92,191 @@ const CONTRIBUTORS = [
     active: 3,
     released: 4
   };
+
+  // ==========================================================================
+  // DWCS Contract-Fight Victory Method Classification
+  // ==========================================================================
+
+  const DWCS_METHOD_OTHER = 'Other / Unspecified';
+
+  const DWCS_METHOD_MAP = {
+    'KO R1': { macro: 'Finish', method: 'KO', detailed: 'KO R1' },
+    'KO R2': { macro: 'Finish', method: 'KO', detailed: 'KO R2' },
+    'KO R3': { macro: 'Finish', method: 'KO', detailed: 'KO R3' },
+    'SUB R1': { macro: 'Finish', method: 'Submission', detailed: 'SUB R1' },
+    'SUB R2': { macro: 'Finish', method: 'Submission', detailed: 'SUB R2' },
+    'SUB R3': { macro: 'Finish', method: 'Submission', detailed: 'SUB R3' },
+    'UD': { macro: 'Decision', method: 'Decision', detailed: 'Unanimous Decision' },
+    'SD': { macro: 'Decision', method: 'Decision', detailed: 'Split Decision' },
+    'MD': { macro: 'Decision', method: 'Decision', detailed: 'Majority Decision' },
+    'DRAW': { macro: 'Non-Win', method: 'DWCS Draw', detailed: 'DWCS Draw' },
+    'LOSS': { macro: 'Non-Win', method: 'DWCS Loss', detailed: 'DWCS Loss' }
+  };
+
+  const DWCS_METHOD_FILTER_GROUPS = [
+    {
+      header: null,
+      options: [
+        { value: 'all', label: 'All Methods' }
+      ]
+    },
+    {
+      header: 'Macro Categories',
+      options: [
+        { value: 'finish', label: 'All Finishes (KO + SUB)' },
+        { value: 'ko', label: 'All KO' },
+        { value: 'sub', label: 'All Submissions' },
+        { value: 'decision', label: 'All Decisions' },
+        { value: 'non_win', label: 'Non-Win (Draw + Loss)' }
+      ]
+    },
+    {
+      header: 'By Round / Result',
+      options: [
+        { value: 'ko_r1', label: 'KO R1' },
+        { value: 'ko_r2', label: 'KO R2' },
+        { value: 'ko_r3', label: 'KO R3' },
+        { value: 'sub_r1', label: 'SUB R1' },
+        { value: 'sub_r2', label: 'SUB R2' },
+        { value: 'sub_r3', label: 'SUB R3' },
+        { value: 'ud', label: 'Unanimous Decision (UD)' },
+        { value: 'sd', label: 'Split Decision (SD)' },
+        { value: 'md', label: 'Majority Decision (MD)' },
+        { value: 'draw', label: 'DWCS Draw' },
+        { value: 'loss', label: 'DWCS Loss' }
+      ]
+    }
+  ];
+
+  const DWCS_METHOD_FILTER_LABELS = {
+    all: 'All Methods',
+    finish: 'All Finishes (KO + SUB)',
+    ko: 'All KO',
+    sub: 'All Submissions',
+    decision: 'All Decisions',
+    non_win: 'Non-Win (Draw + Loss)',
+    ko_r1: 'KO R1',
+    ko_r2: 'KO R2',
+    ko_r3: 'KO R3',
+    sub_r1: 'SUB R1',
+    sub_r2: 'SUB R2',
+    sub_r3: 'SUB R3',
+    ud: 'Unanimous Decision (UD)',
+    sd: 'Split Decision (SD)',
+    md: 'Majority Decision (MD)',
+    draw: 'DWCS Draw',
+    loss: 'DWCS Loss',
+    other: DWCS_METHOD_OTHER
+  };
+
+  const DWCS_METHOD_CHART_LEVELS = {
+    macro: {
+      label: 'Macro',
+      buckets: [
+        { key: 'Finish', name: 'Finish (KO + SUB)' },
+        { key: 'Decision', name: 'Decision' },
+        { key: 'Non-Win', name: 'Non-Win (Draw + Loss)' },
+        { key: DWCS_METHOD_OTHER, name: DWCS_METHOD_OTHER }
+      ]
+    },
+    method: {
+      label: 'By Method',
+      buckets: [
+        { key: 'KO', name: 'KO' },
+        { key: 'Submission', name: 'Submission' },
+        { key: 'Decision', name: 'Decision' },
+        { key: 'DWCS Draw', name: 'DWCS Draw' },
+        { key: 'DWCS Loss', name: 'DWCS Loss' },
+        { key: DWCS_METHOD_OTHER, name: DWCS_METHOD_OTHER }
+      ]
+    },
+    detailed: {
+      label: 'Detailed',
+      buckets: [
+        { key: 'KO R1', name: 'KO R1' },
+        { key: 'KO R2', name: 'KO R2' },
+        { key: 'KO R3', name: 'KO R3' },
+        { key: 'SUB R1', name: 'SUB R1' },
+        { key: 'SUB R2', name: 'SUB R2' },
+        { key: 'SUB R3', name: 'SUB R3' },
+        { key: 'Unanimous Decision', name: 'Unanimous Decision' },
+        { key: 'Split Decision', name: 'Split Decision' },
+        { key: 'Majority Decision', name: 'Majority Decision' },
+        { key: 'DWCS Draw', name: 'DWCS Draw' },
+        { key: 'DWCS Loss', name: 'DWCS Loss' },
+        { key: DWCS_METHOD_OTHER, name: DWCS_METHOD_OTHER }
+      ]
+    }
+  };
+
+  /**
+   * Pure helper that classifies a DWCS contract-fight `method` string into
+   * three mutually exclusive levels (`macro`, `method`, `detailed`).
+   * Strictly inspects only `rawMethod`; never touches UFC record fields.
+   */
+  function classifyDwcsMethod(rawMethod) {
+    const normalized = String(rawMethod == null ? '' : rawMethod)
+      .trim()
+      .replace(/\s+/g, ' ')
+      .toUpperCase();
+
+    const mapped = Object.prototype.hasOwnProperty.call(DWCS_METHOD_MAP, normalized)
+      ? DWCS_METHOD_MAP[normalized]
+      : null;
+
+    if (mapped) {
+      return {
+        macro: mapped.macro,
+        method: mapped.method,
+        detailed: mapped.detailed,
+        normalized,
+        isOther: false
+      };
+    }
+
+    return {
+      macro: DWCS_METHOD_OTHER,
+      method: DWCS_METHOD_OTHER,
+      detailed: DWCS_METHOD_OTHER,
+      normalized,
+      isOther: true
+    };
+  }
+
+  function hasDwcsOtherMethod() {
+    const dwcsFighters = (state.data.dwcs && state.data.dwcs.fighters) || [];
+    for (let i = 0; i < dwcsFighters.length; i++) {
+      if (classifyDwcsMethod(dwcsFighters[i].method).isOther) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function matchesDwcsMethodFilter(fighter, filterValue) {
+    if (!filterValue || filterValue === 'all') return true;
+    const info = classifyDwcsMethod(fighter.method);
+    switch (filterValue) {
+      case 'finish': return info.macro === 'Finish';
+      case 'ko': return info.method === 'KO';
+      case 'sub': return info.method === 'Submission';
+      case 'decision': return info.macro === 'Decision';
+      case 'non_win': return info.macro === 'Non-Win';
+      case 'ko_r1': return info.detailed === 'KO R1';
+      case 'ko_r2': return info.detailed === 'KO R2';
+      case 'ko_r3': return info.detailed === 'KO R3';
+      case 'sub_r1': return info.detailed === 'SUB R1';
+      case 'sub_r2': return info.detailed === 'SUB R2';
+      case 'sub_r3': return info.detailed === 'SUB R3';
+      case 'ud': return info.detailed === 'Unanimous Decision';
+      case 'sd': return info.detailed === 'Split Decision';
+      case 'md': return info.detailed === 'Majority Decision';
+      case 'draw': return info.detailed === 'DWCS Draw';
+      case 'loss': return info.detailed === 'DWCS Loss';
+      case 'other': return info.isOther;
+      default: return true;
+    }
+  }
 
   // DOM Elements Cache
   const elements = {};
@@ -124,6 +310,11 @@ const CONTRIBUTORS = [
     elements.groupSelectTrigger = document.getElementById('group-select-trigger');
     elements.groupSelectText = document.getElementById('group-select-text');
     elements.groupSelectMenu = document.getElementById('group-select-menu');
+    elements.methodFilterContainer = document.getElementById('method-filter-container');
+    elements.methodDropdown = document.getElementById('method-dropdown');
+    elements.methodSelectTrigger = document.getElementById('method-select-trigger');
+    elements.methodSelectText = document.getElementById('method-select-text');
+    elements.methodSelectMenu = document.getElementById('method-select-menu');
     elements.statusPills = document.querySelectorAll('.pill-btn');
     elements.resultsCount = document.getElementById('results-count');
     elements.resetFiltersBtn = document.getElementById('reset-filters-btn');
@@ -157,10 +348,13 @@ const CONTRIBUTORS = [
     elements.chartModalClose = document.getElementById('chart-modal-close');
     elements.chartModeCompare = document.getElementById('chart-mode-compare');
     elements.chartModeSingle = document.getElementById('chart-mode-single');
+    elements.chartModeMethod = document.getElementById('chart-mode-method');
     elements.chartTitleInput = document.getElementById('chart-title-input');
     elements.chartGroupField = document.getElementById('chart-group-field');
     elements.chartGroupSelectLabel = document.getElementById('chart-group-select-label');
     elements.chartGroupSelect = document.getElementById('chart-group-select');
+    elements.chartMethodGroupField = document.getElementById('chart-method-group-field');
+    elements.chartMethodGroupBtns = document.querySelectorAll('[data-method-group]');
     elements.chartThemeBtns = document.querySelectorAll('[data-chart-theme]');
     elements.chartSortBtns = document.querySelectorAll('[data-chart-sort]');
     elements.chartFilterBtns = document.querySelectorAll('[data-chart-filter]');
@@ -394,8 +588,9 @@ const CONTRIBUTORS = [
     // Apply shareable URL query parameters if present
     applyUrlParams();
 
-    // Populate Group Select options for current tab
+    // Populate Group Select & DWCS Method options for current tab
     populateGroupDropdown();
+    populateMethodDropdown();
 
     // Hide loading spinner before rendering table or empty state
     hideLoading();
@@ -467,6 +662,7 @@ const CONTRIBUTORS = [
 
   function openDropdown() {
     if (!elements.groupDropdown || !elements.groupSelectMenu || !elements.groupSelectTrigger) return;
+    closeMethodDropdown();
     elements.groupDropdown.classList.add('open');
     elements.groupSelectMenu.classList.remove('hidden');
     elements.groupSelectTrigger.setAttribute('aria-expanded', 'true');
@@ -576,6 +772,126 @@ const CONTRIBUTORS = [
   }
 
   // ==========================================================================
+  // DWCS Method Dropdown (DWCS tab only)
+  // ==========================================================================
+
+  function isMethodDropdownOpen() {
+    return Boolean(elements.methodDropdown && elements.methodDropdown.classList.contains('open'));
+  }
+
+  function openMethodDropdown() {
+    if (!elements.methodDropdown || !elements.methodSelectMenu || !elements.methodSelectTrigger) return;
+    closeDropdown();
+    elements.methodDropdown.classList.add('open');
+    elements.methodSelectMenu.classList.remove('hidden');
+    elements.methodSelectTrigger.setAttribute('aria-expanded', 'true');
+
+    const selectedItem = elements.methodSelectMenu.querySelector('.custom-select-option.selected');
+    if (selectedItem) {
+      selectedItem.scrollIntoView({ block: 'nearest' });
+    }
+  }
+
+  function closeMethodDropdown() {
+    if (!elements.methodDropdown || !elements.methodSelectMenu || !elements.methodSelectTrigger) return;
+    elements.methodDropdown.classList.remove('open');
+    elements.methodSelectMenu.classList.add('hidden');
+    elements.methodSelectTrigger.setAttribute('aria-expanded', 'false');
+  }
+
+  function toggleMethodDropdown() {
+    if (isMethodDropdownOpen()) {
+      closeMethodDropdown();
+    } else {
+      openMethodDropdown();
+    }
+  }
+
+  function selectMethod(value) {
+    const nextValue = value && Object.prototype.hasOwnProperty.call(DWCS_METHOD_FILTER_LABELS, value)
+      ? value
+      : 'all';
+    state.selectedMethod = nextValue;
+    updateMethodDropdownSelectionUI();
+    render();
+    syncUrlState();
+    trackEvent('ufc_chart_filter', { filter: 'dwcs_method', method: nextValue });
+  }
+
+  function updateMethodDropdownSelectionUI() {
+    const displayLabel = DWCS_METHOD_FILTER_LABELS[state.selectedMethod] || 'All Methods';
+    if (elements.methodSelectText) {
+      elements.methodSelectText.textContent = displayLabel;
+    }
+
+    if (elements.methodSelectMenu) {
+      const options = elements.methodSelectMenu.querySelectorAll('.custom-select-option');
+      options.forEach(opt => {
+        const val = opt.getAttribute('data-value');
+        const isSelected = val === state.selectedMethod;
+        opt.classList.toggle('selected', isSelected);
+        opt.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+        const checkEl = opt.querySelector('.custom-select-option-check');
+        if (checkEl) {
+          checkEl.textContent = isSelected ? '✓' : '';
+        }
+      });
+    }
+  }
+
+  function populateMethodDropdown() {
+    if (!elements.methodSelectMenu) return;
+
+    const includeOther = hasDwcsOtherMethod();
+    if (state.selectedMethod === 'other' && !includeOther) {
+      state.selectedMethod = 'all';
+    }
+
+    const fragment = document.createDocumentFragment();
+    DWCS_METHOD_FILTER_GROUPS.forEach((group, groupIdx) => {
+      if (group.header) {
+        const headerLi = document.createElement('li');
+        headerLi.className = 'custom-select-group-header';
+        headerLi.setAttribute('role', 'presentation');
+        headerLi.textContent = group.header;
+        fragment.appendChild(headerLi);
+      }
+
+      const options = groupIdx === DWCS_METHOD_FILTER_GROUPS.length - 1 && includeOther
+        ? [...group.options, { value: 'other', label: DWCS_METHOD_OTHER }]
+        : group.options;
+
+      options.forEach(item => {
+        const li = document.createElement('li');
+        const isSelected = item.value === state.selectedMethod;
+        const indentedClass = group.header ? ' custom-select-option-indented' : '';
+        li.className = `custom-select-option${indentedClass}${isSelected ? ' selected' : ''}`;
+        li.setAttribute('role', 'option');
+        li.setAttribute('tabindex', '-1');
+        li.setAttribute('data-value', item.value);
+        li.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+
+        const labelSpan = document.createElement('span');
+        labelSpan.textContent = item.label;
+
+        const checkSpan = document.createElement('span');
+        checkSpan.className = 'custom-select-option-check';
+        checkSpan.setAttribute('aria-hidden', 'true');
+        checkSpan.textContent = isSelected ? '✓' : '';
+
+        li.appendChild(labelSpan);
+        li.appendChild(checkSpan);
+        fragment.appendChild(li);
+      });
+    });
+
+    elements.methodSelectMenu.innerHTML = '';
+    elements.methodSelectMenu.appendChild(fragment);
+
+    updateMethodDropdownSelectionUI();
+  }
+
+  // ==========================================================================
   // Filtering & Sorting Core
   // ==========================================================================
 
@@ -584,12 +900,16 @@ const CONTRIBUTORS = [
     const list = catData.fighters || [];
     const term = state.searchTerm.toLowerCase();
     const group = state.selectedGroup;
+    const methodFilter = state.currentTab === 'dwcs' ? state.selectedMethod : 'all';
 
     return list.filter(f => {
       if (term && !f.name.toLowerCase().includes(term)) {
         return false;
       }
       if (group !== 'all' && f.group !== group) {
+        return false;
+      }
+      if (methodFilter !== 'all' && !matchesDwcsMethodFilter(f, methodFilter)) {
         return false;
       }
       return true;
@@ -694,13 +1014,16 @@ const CONTRIBUTORS = [
       elements.thGroupLabel.textContent = isDwcs ? 'Season' : 'Promotion';
     }
 
-    // Toggle Method Column
+    // Toggle Method Column & DWCS Method Filter Control
     if (elements.thMethod) {
       if (isDwcs) {
         elements.thMethod.classList.remove('hidden');
       } else {
         elements.thMethod.classList.add('hidden');
       }
+    }
+    if (elements.methodFilterContainer) {
+      elements.methodFilterContainer.classList.toggle('hidden', !isDwcs);
     }
 
     // 2. Update KPI Summary Cards with Official Sheet Accuracy
@@ -737,7 +1060,8 @@ const CONTRIBUTORS = [
   }
 
   function renderKPIs(filteredFighters, totalInTab, catData) {
-    const isFilteredBySearchOrStatus = state.searchTerm !== '' || state.selectedStatus !== 'all';
+    const hasMethodFilter = state.currentTab === 'dwcs' && state.selectedMethod !== 'all';
+    const isFilteredBySearchOrStatus = state.searchTerm !== '' || state.selectedStatus !== 'all' || hasMethodFilter;
     const isSpecificGroup = state.selectedGroup !== 'all';
     const groupStats = catData.groupStats || {};
     const overallWinPct = catData.overallWinPct;
@@ -866,7 +1190,8 @@ const CONTRIBUTORS = [
   }
 
   function renderFilterSummary(filteredCount, totalCount) {
-    const hasActiveFilters = state.searchTerm !== '' || state.selectedGroup !== 'all' || state.selectedStatus !== 'all';
+    const hasMethodFilter = state.currentTab === 'dwcs' && state.selectedMethod !== 'all';
+    const hasActiveFilters = state.searchTerm !== '' || state.selectedGroup !== 'all' || state.selectedStatus !== 'all' || hasMethodFilter;
 
     if (hasActiveFilters) {
       elements.resultsCount.textContent = `Showing ${filteredCount} of ${totalCount} fighters`;
@@ -1085,6 +1410,32 @@ const CONTRIBUTORS = [
     return match;
   }
 
+  function normalizeMethodParam(rawMethod) {
+    if (!rawMethod) return null;
+    const cleaned = rawMethod.trim().toLowerCase().replace(/[\s-]+/g, '_');
+    if (Object.prototype.hasOwnProperty.call(DWCS_METHOD_FILTER_LABELS, cleaned)) {
+      return cleaned;
+    }
+    const aliases = {
+      finishes: 'finish',
+      all_finishes: 'finish',
+      all_ko: 'ko',
+      submission: 'sub',
+      submissions: 'sub',
+      all_submissions: 'sub',
+      decisions: 'decision',
+      all_decisions: 'decision',
+      nonwin: 'non_win',
+      unanimous_decision: 'ud',
+      split_decision: 'sd',
+      majority_decision: 'md',
+      dwcs_draw: 'draw',
+      dwcs_loss: 'loss',
+      other_unspecified: 'other'
+    };
+    return aliases[cleaned] || null;
+  }
+
   function applyUrlParams() {
     const params = new URLSearchParams(window.location.search);
     if (!params.toString()) return;
@@ -1100,6 +1451,15 @@ const CONTRIBUTORS = [
     const promoParam = params.get('promo') ?? params.get('group') ?? params.get('season');
     if (promoParam !== null && promoParam.trim() !== '') {
       state.selectedGroup = promoParam.trim();
+    }
+
+    if (state.currentTab === 'dwcs') {
+      const methodParam = normalizeMethodParam(params.get('method'));
+      if (methodParam) {
+        state.selectedMethod = methodParam;
+      }
+    } else {
+      state.selectedMethod = 'all';
     }
 
     const statusParam = normalizeStatusParam(params.get('status'));
@@ -1136,6 +1496,9 @@ const CONTRIBUTORS = [
     if (state.selectedGroup && state.selectedGroup !== 'all') {
       params.set('promo', state.selectedGroup);
     }
+    if (state.currentTab === 'dwcs' && state.selectedMethod && state.selectedMethod !== 'all') {
+      params.set('method', state.selectedMethod);
+    }
     if (state.selectedStatus && state.selectedStatus !== 'all') {
       params.set('status', state.selectedStatus);
     }
@@ -1166,7 +1529,8 @@ const CONTRIBUTORS = [
 
   const chartState = {
     isOpen: false,
-    mode: 'compare', // 'compare' | 'single'
+    mode: 'compare', // 'compare' | 'single' | 'method'
+    methodGroupBy: 'macro', // 'macro' | 'method' | 'detailed'
     theme: 'editorial', // 'editorial' | 'amoled'
     sortBy: 'winPct', // 'winPct' | 'wins'
     filterActiveUfc: false,
@@ -1174,6 +1538,11 @@ const CONTRIBUTORS = [
     activePreset: null, // 'min30wins' | 'min20fighters' | 'min10fighters' | null
     selectedGroup: '',
     checkedGroups: new Set(),
+    checkedMethodsByLevel: {
+      macro: new Set(),
+      method: new Set(),
+      detailed: new Set()
+    },
     checkedFighters: new Set(),
     titleManuallyEdited: false
   };
@@ -1186,7 +1555,7 @@ const CONTRIBUTORS = [
     const labels = [];
     if (chartState.filterActiveUfc) labels.push('Active UFC Only');
     if (chartState.filterChampionsOnly) labels.push('UFC Champions Only');
-    if (chartState.mode === 'compare' && chartState.activePreset && CHART_PRESET_LABELS[chartState.activePreset]) {
+    if ((chartState.mode === 'compare' || chartState.mode === 'method') && chartState.activePreset && CHART_PRESET_LABELS[chartState.activePreset]) {
       labels.push(CHART_PRESET_LABELS[chartState.activePreset]);
     }
     return labels;
@@ -1327,6 +1696,74 @@ const CONTRIBUTORS = [
     return items;
   }
 
+  function getAvailableMethodKeysForLevel(level) {
+    const config = DWCS_METHOD_CHART_LEVELS[level] || DWCS_METHOD_CHART_LEVELS.macro;
+    const dwcsFighters = (state.data.dwcs && state.data.dwcs.fighters) || [];
+    const presentKeys = new Set();
+    for (let i = 0; i < dwcsFighters.length; i++) {
+      const info = classifyDwcsMethod(dwcsFighters[i].method);
+      presentKeys.add(info[level]);
+    }
+    return config.buckets.map(b => b.key).filter(key => presentKeys.has(key));
+  }
+
+  function getCompareMethodItems(level) {
+    const activeLevel = (level && DWCS_METHOD_CHART_LEVELS[level]) ? level : chartState.methodGroupBy;
+    const config = DWCS_METHOD_CHART_LEVELS[activeLevel] || DWCS_METHOD_CHART_LEVELS.macro;
+    const dwcsFighters = ((state.data.dwcs && state.data.dwcs.fighters) || []).filter(doesFighterMatchChartFilters);
+
+    const totalsByKey = {};
+    config.buckets.forEach(b => {
+      totalsByKey[b.key] = {
+        key: b.key,
+        name: b.name,
+        wins: 0,
+        losses: 0,
+        draws: 0,
+        nc: 0,
+        fighterCount: 0
+      };
+    });
+
+    for (let i = 0; i < dwcsFighters.length; i++) {
+      const f = dwcsFighters[i];
+      const info = classifyDwcsMethod(f.method);
+      const bucketKey = info[activeLevel];
+      const bucket = totalsByKey[bucketKey];
+      if (!bucket) continue;
+      bucket.wins += f.wins;
+      bucket.losses += f.losses;
+      bucket.draws += f.draws;
+      bucket.nc += f.nc;
+      bucket.fighterCount += 1;
+    }
+
+    const items = config.buckets
+      .map(b => totalsByKey[b.key])
+      .filter(item => item.fighterCount > 0)
+      .map(item => ({
+        ...item,
+        winPct: parseWinPctNumber(null, item.wins, item.losses, item.draws)
+      }));
+
+    items.sort((a, b) => {
+      if (chartState.sortBy === 'wins') {
+        if (b.wins !== a.wins) return b.wins - a.wins;
+        const pctA = a.winPct ?? -1;
+        const pctB = b.winPct ?? -1;
+        if (pctB !== pctA) return pctB - pctA;
+      } else {
+        const pctA = a.winPct ?? -1;
+        const pctB = b.winPct ?? -1;
+        if (pctB !== pctA) return pctB - pctA;
+        if (b.wins !== a.wins) return b.wins - a.wins;
+      }
+      return a.name.localeCompare(b.name);
+    });
+
+    return items;
+  }
+
   function getSingleGroupFighters(groupName) {
     const catData = state.data[state.currentTab] || { fighters: [] };
     const list = [];
@@ -1360,6 +1797,9 @@ const CONTRIBUTORS = [
 
   function getDefaultChartTitle() {
     const isDwcs = state.currentTab === 'dwcs';
+    if (chartState.mode === 'method') {
+      return 'DWCS Contract Winners — UFC Performance by Method';
+    }
     if (chartState.mode === 'compare') {
       return isDwcs
         ? 'DWCS Contract Winners — UFC Performance by Season'
@@ -1391,10 +1831,21 @@ const CONTRIBUTORS = [
     elements.chartGroupSelect.value = chartState.selectedGroup;
   }
 
-  function resetChartChecksForCurrentMode() {
+  function resetChartChecksForCurrentMode(options) {
     if (chartState.mode === 'compare') {
       // Select all unfiltered groups so disabling a data filter cleanly restores them
       chartState.checkedGroups = new Set(getSortedGroupNames(state.currentTab));
+    } else if (chartState.mode === 'method') {
+      // Select all unfiltered method buckets per grouping level so toggling data filters preserves selections
+      if (options && options.onlyCurrentLevel) {
+        chartState.checkedMethodsByLevel[chartState.methodGroupBy] = new Set(
+          getAvailableMethodKeysForLevel(chartState.methodGroupBy)
+        );
+      } else {
+        ['macro', 'method', 'detailed'].forEach(level => {
+          chartState.checkedMethodsByLevel[level] = new Set(getAvailableMethodKeysForLevel(level));
+        });
+      }
     } else {
       const catData = state.data[state.currentTab] || { fighters: [] };
       const allGroupFighterKeys = [];
@@ -1408,14 +1859,20 @@ const CONTRIBUTORS = [
   }
 
   function getActiveChartItems() {
-    return chartState.mode === 'compare'
-      ? getCompareGroupItems()
-      : getSingleGroupFighters(chartState.selectedGroup);
+    if (chartState.mode === 'compare') return getCompareGroupItems();
+    if (chartState.mode === 'method') return getCompareMethodItems();
+    return getSingleGroupFighters(chartState.selectedGroup);
   }
 
   function updateChartModalChrome() {
     const isDwcs = state.currentTab === 'dwcs';
+    if (!isDwcs && chartState.mode === 'method') {
+      chartState.mode = 'compare';
+    }
+
     const isCompare = chartState.mode === 'compare';
+    const isMethod = isDwcs && chartState.mode === 'method';
+    const isSingle = chartState.mode === 'single';
 
     if (elements.chartModeCompare) {
       elements.chartModeCompare.textContent = isDwcs ? 'Compare Seasons' : 'Compare Promotions';
@@ -1425,18 +1882,34 @@ const CONTRIBUTORS = [
 
     if (elements.chartModeSingle) {
       elements.chartModeSingle.textContent = isDwcs ? 'Single Season Fighters' : 'Single Promotion Fighters';
-      elements.chartModeSingle.classList.toggle('active', !isCompare);
-      elements.chartModeSingle.setAttribute('aria-selected', !isCompare ? 'true' : 'false');
+      elements.chartModeSingle.classList.toggle('active', isSingle);
+      elements.chartModeSingle.setAttribute('aria-selected', isSingle ? 'true' : 'false');
+    }
+
+    if (elements.chartModeMethod) {
+      elements.chartModeMethod.classList.toggle('hidden', !isDwcs);
+      elements.chartModeMethod.classList.toggle('active', isMethod);
+      elements.chartModeMethod.setAttribute('aria-selected', isMethod ? 'true' : 'false');
     }
 
     if (elements.chartGroupField) {
-      elements.chartGroupField.classList.toggle('hidden', isCompare);
+      elements.chartGroupField.classList.toggle('hidden', !isSingle);
     }
     if (elements.chartGroupSelectLabel) {
       elements.chartGroupSelectLabel.textContent = isDwcs ? 'Season' : 'Promotion';
     }
+    if (elements.chartMethodGroupField) {
+      elements.chartMethodGroupField.classList.toggle('hidden', !isMethod);
+    }
+    if (elements.chartMethodGroupBtns) {
+      elements.chartMethodGroupBtns.forEach(btn => {
+        const isActive = btn.getAttribute('data-method-group') === chartState.methodGroupBy;
+        btn.classList.toggle('active', isActive);
+        btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+      });
+    }
     if (elements.chartPresets) {
-      elements.chartPresets.classList.toggle('hidden', !isCompare);
+      elements.chartPresets.classList.toggle('hidden', !(isCompare || isMethod));
     }
 
     elements.chartThemeBtns.forEach(btn => {
@@ -1461,7 +1934,7 @@ const CONTRIBUTORS = [
     }
     if (elements.chartPresetBtns) {
       elements.chartPresetBtns.forEach(btn => {
-        const isActive = chartState.mode === 'compare' && btn.getAttribute('data-preset') === chartState.activePreset;
+        const isActive = (isCompare || isMethod) && btn.getAttribute('data-preset') === chartState.activePreset;
         btn.classList.toggle('active', isActive);
         btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
       });
@@ -1474,10 +1947,11 @@ const CONTRIBUTORS = [
 
   function updateChartChecklistSummary(selectedItems, totalItems) {
     const isCompare = chartState.mode === 'compare';
+    const isMethod = chartState.mode === 'method';
     const isDwcs = state.currentTab === 'dwcs';
-    const titleText = isCompare
-      ? (isDwcs ? 'Select Seasons' : 'Select Promotions')
-      : 'Select Fighters';
+    const titleText = isMethod
+      ? 'Select Methods'
+      : (isCompare ? (isDwcs ? 'Select Seasons' : 'Select Promotions') : 'Select Fighters');
 
     if (elements.chartChecklistTitle) {
       elements.chartChecklistTitle.textContent = titleText;
@@ -1490,6 +1964,7 @@ const CONTRIBUTORS = [
   function renderChartChecklist(precomputedItems) {
     if (!elements.chartChecklist) return [];
     const isCompare = chartState.mode === 'compare';
+    const isMethod = chartState.mode === 'method';
     const items = precomputedItems || getActiveChartItems();
 
     elements.chartChecklist.innerHTML = '';
@@ -1498,9 +1973,14 @@ const CONTRIBUTORS = [
     const totalItems = items.length;
     let selectedItems = 0;
 
-    if (isCompare) {
+    if (isCompare || isMethod) {
+      const checkedSet = isMethod
+        ? chartState.checkedMethodsByLevel[chartState.methodGroupBy]
+        : chartState.checkedGroups;
+
       items.forEach(item => {
-        const checked = chartState.checkedGroups.has(item.name);
+        const itemKey = isMethod ? item.key : item.name;
+        const checked = checkedSet.has(itemKey);
         if (checked) selectedItems++;
 
         const label = document.createElement('label');
@@ -1512,7 +1992,7 @@ const CONTRIBUTORS = [
         const cb = document.createElement('input');
         cb.type = 'checkbox';
         cb.checked = checked;
-        cb.dataset.itemKey = item.name;
+        cb.dataset.itemKey = itemKey;
 
         const nameSpan = document.createElement('span');
         nameSpan.className = 'chart-check-name';
@@ -1584,7 +2064,8 @@ const CONTRIBUTORS = [
 
     lastFocusedBeforeModal = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     chartState.isOpen = true;
-    chartState.mode = mode || (state.selectedGroup !== 'all' ? 'single' : 'compare');
+    const requestedMode = mode || (state.selectedGroup !== 'all' ? 'single' : 'compare');
+    chartState.mode = (requestedMode === 'method' && state.currentTab !== 'dwcs') ? 'compare' : requestedMode;
     chartState.activePreset = null;
     chartState.titleManuallyEdited = false;
 
@@ -1634,6 +2115,7 @@ const CONTRIBUTORS = [
   }
 
   function setChartMode(mode) {
+    if (mode === 'method' && state.currentTab !== 'dwcs') return;
     if (chartState.mode === mode) return;
     chartState.mode = mode;
     chartState.activePreset = null;
@@ -1645,23 +2127,45 @@ const CONTRIBUTORS = [
     renderChartCanvas(items);
   }
 
+  function setChartMethodGroupBy(level) {
+    if (state.currentTab !== 'dwcs' || chartState.mode !== 'method') return;
+    if (!DWCS_METHOD_CHART_LEVELS[level] || chartState.methodGroupBy === level) return;
+    chartState.methodGroupBy = level;
+    trackEvent('ufc_chart_filter', { filter: 'method_group', group: level });
+
+    if (chartState.activePreset) {
+      applyChartPreset(chartState.activePreset);
+      return;
+    }
+
+    updateChartModalChrome();
+    const items = renderChartChecklist();
+    renderChartCanvas(items);
+  }
+
   function applyChartPreset(preset) {
-    if (chartState.mode !== 'compare') return;
-    const items = getCompareGroupItems();
+    if (chartState.mode !== 'compare' && chartState.mode !== 'method') return;
+    const isMethod = chartState.mode === 'method';
+    const items = isMethod ? getCompareMethodItems() : getCompareGroupItems();
     const nextSet = new Set();
 
     items.forEach(item => {
+      const key = isMethod ? item.key : item.name;
       if (preset === 'min30wins' && item.wins >= 30) {
-        nextSet.add(item.name);
+        nextSet.add(key);
       } else if (preset === 'min20fighters' && item.fighterCount >= 20) {
-        nextSet.add(item.name);
+        nextSet.add(key);
       } else if (preset === 'min10fighters' && item.fighterCount >= 10) {
-        nextSet.add(item.name);
+        nextSet.add(key);
       }
     });
 
     chartState.activePreset = preset;
-    chartState.checkedGroups = nextSet;
+    if (isMethod) {
+      chartState.checkedMethodsByLevel[chartState.methodGroupBy] = nextSet;
+    } else {
+      chartState.checkedGroups = nextSet;
+    }
     updateChartModalChrome();
     renderChartChecklist(items);
     renderChartCanvas(items);
@@ -1761,6 +2265,8 @@ const CONTRIBUTORS = [
     if (!ctx) return;
 
     const isCompare = chartState.mode === 'compare';
+    const isMethod = chartState.mode === 'method';
+    const isAggregate = isCompare || isMethod;
     const isDwcs = state.currentTab === 'dwcs';
     const isEditorial = chartState.theme === 'editorial';
 
@@ -1768,6 +2274,9 @@ const CONTRIBUTORS = [
     let rows = [];
     if (isCompare) {
       rows = sourceItems.filter(item => chartState.checkedGroups.has(item.name));
+    } else if (isMethod) {
+      const checkedMethods = chartState.checkedMethodsByLevel[chartState.methodGroupBy];
+      rows = sourceItems.filter(item => checkedMethods.has(item.key));
     } else {
       rows = sourceItems
         .filter(f => chartState.checkedFighters.has(f.key))
@@ -1862,18 +2371,28 @@ const CONTRIBUTORS = [
     const compareUnit = rows.length === 1
       ? (isDwcs ? 'Season' : 'Organization')
       : (isDwcs ? 'Seasons' : 'Organizations');
-    const subtitleParts = isCompare
+    const levelLabel = (DWCS_METHOD_CHART_LEVELS[chartState.methodGroupBy] || DWCS_METHOD_CHART_LEVELS.macro).label;
+    const methodUnit = rows.length === 1 ? 'Method' : 'Methods';
+    const subtitleParts = isMethod
       ? [
-          isDwcs ? 'Contender Series' : 'Regional Champions',
+          'DWCS',
+          levelLabel,
           ...filterLabels,
-          `${rows.length} ${compareUnit}`,
+          `${rows.length} ${methodUnit}`,
           `Sorted by ${sortLabel}`
         ]
-      : [
-          `${rows.length} ${rows.length === 1 ? 'Fighter' : 'Fighters'}`,
-          ...filterLabels,
-          `Sorted by ${sortLabel}`
-        ];
+      : (isCompare
+          ? [
+              isDwcs ? 'Contender Series' : 'Regional Champions',
+              ...filterLabels,
+              `${rows.length} ${compareUnit}`,
+              `Sorted by ${sortLabel}`
+            ]
+          : [
+              `${rows.length} ${rows.length === 1 ? 'Fighter' : 'Fighters'}`,
+              ...filterLabels,
+              `Sorted by ${sortLabel}`
+            ]);
     const subtitleText = subtitleParts.join(' · ');
     const subtitleBlockHeight = 26;
 
@@ -1928,8 +2447,10 @@ const CONTRIBUTORS = [
     const rankWidth = 28;
     const nameX = rankX + rankWidth + 8;
 
-    const nameHeader = isCompare ? (isDwcs ? 'DWCS Season' : 'Organization') : 'Fighter';
-    ctx.font = `${isCompare ? '700' : '600'} 13.5px ${fontStack}`;
+    const nameHeader = isMethod
+      ? 'Method'
+      : (isCompare ? (isDwcs ? 'DWCS Season' : 'Organization') : 'Fighter');
+    ctx.font = `${isAggregate ? '700' : '600'} 13.5px ${fontStack}`;
     let maxLabelWidth = ctx.measureText(nameHeader).width;
     rows.forEach(r => {
       const w = ctx.measureText(r.name).width;
@@ -1938,7 +2459,7 @@ const CONTRIBUTORS = [
     const nameW = Math.min(255, Math.max(170, Math.ceil(maxLabelWidth + 10)));
     const colGap = 16;
     const pillColX = nameX + nameW + colGap;
-    const pillColW = isCompare ? 84 : 128;
+    const pillColW = isAggregate ? 84 : 128;
     const barX = pillColX + pillColW + colGap;
     const barMaxW = Math.max(180, (width - padX) - barX);
 
@@ -1955,7 +2476,7 @@ const CONTRIBUTORS = [
     ctx.fillText(nameHeader.toUpperCase(), nameX, headerCenterY);
 
     ctx.textAlign = 'center';
-    ctx.fillText(isCompare ? 'UFC WINS' : 'UFC RECORD', pillColX + pillColW / 2, headerCenterY);
+    ctx.fillText(isAggregate ? 'UFC WINS' : 'UFC RECORD', pillColX + pillColW / 2, headerCenterY);
 
     ctx.textAlign = 'left';
     ctx.fillText('UFC WIN %', barX, headerCenterY);
@@ -1988,7 +2509,7 @@ const CONTRIBUTORS = [
 
       // Column 2: Left-aligned Name with ellipsis
       ctx.fillStyle = palette.nameText;
-      ctx.font = `${isCompare ? '700' : '600'} 13.5px ${fontStack}`;
+      ctx.font = `${isAggregate ? '700' : '600'} 13.5px ${fontStack}`;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
       const displayName = truncateCanvasText(ctx, row.name, nameW);
@@ -2012,7 +2533,7 @@ const CONTRIBUTORS = [
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
 
-      if (isCompare) {
+      if (isAggregate) {
         ctx.font = `700 13px ${fontStack}`;
         ctx.fillText(String(row.wins), pillColX + pillColW / 2, rowCenterY, pillW - 8);
       } else {
@@ -2111,7 +2632,9 @@ const CONTRIBUTORS = [
 
     const slugSource = chartState.mode === 'compare'
       ? (state.currentTab === 'dwcs' ? 'dwcs-seasons' : 'regional-promotions')
-      : (chartState.selectedGroup || 'fighters');
+      : (chartState.mode === 'method'
+          ? `dwcs-methods-${chartState.methodGroupBy}`
+          : (chartState.selectedGroup || 'fighters'));
     const slug = slugSource.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
     const filename = `ufc-tracker-${slug || 'chart'}.png`;
 
@@ -2278,10 +2801,72 @@ const CONTRIBUTORS = [
       }
     });
 
-    // Close dropdown when clicking outside
+    // Custom DWCS Method Dropdown Interactions
+    if (elements.methodSelectTrigger && elements.methodSelectMenu) {
+      elements.methodSelectTrigger.addEventListener('click', (e) => {
+        e.stopPropagation();
+        toggleMethodDropdown();
+      });
+
+      elements.methodSelectMenu.addEventListener('click', (e) => {
+        const option = e.target.closest('.custom-select-option');
+        if (!option) return;
+        const value = option.getAttribute('data-value');
+        selectMethod(value);
+        closeMethodDropdown();
+        elements.methodSelectTrigger.focus();
+      });
+
+      elements.methodSelectTrigger.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          if (!isMethodDropdownOpen()) {
+            openMethodDropdown();
+          }
+          const targetOption = elements.methodSelectMenu.querySelector('.custom-select-option.selected') ||
+            elements.methodSelectMenu.querySelector('.custom-select-option');
+          if (targetOption) targetOption.focus();
+        } else if (e.key === 'Tab' && isMethodDropdownOpen()) {
+          closeMethodDropdown();
+        }
+      });
+
+      elements.methodSelectMenu.addEventListener('keydown', (e) => {
+        if (e.key === 'Tab') {
+          closeMethodDropdown();
+          return;
+        }
+
+        const options = Array.from(elements.methodSelectMenu.querySelectorAll('.custom-select-option'));
+        const activeIndex = options.indexOf(document.activeElement);
+
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          const next = options[(activeIndex + 1) % options.length];
+          if (next) next.focus();
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          const prev = options[(activeIndex - 1 + options.length) % options.length];
+          if (prev) prev.focus();
+        } else if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          if (document.activeElement && document.activeElement.classList.contains('custom-select-option')) {
+            const value = document.activeElement.getAttribute('data-value');
+            selectMethod(value);
+            closeMethodDropdown();
+            elements.methodSelectTrigger.focus();
+          }
+        }
+      });
+    }
+
+    // Close dropdowns when clicking outside
     document.addEventListener('click', (e) => {
       if (elements.groupDropdown && !elements.groupDropdown.contains(e.target)) {
         closeDropdown();
+      }
+      if (elements.methodDropdown && !elements.methodDropdown.contains(e.target)) {
+        closeMethodDropdown();
       }
     });
 
@@ -2293,6 +2878,9 @@ const CONTRIBUTORS = [
         } else if (isDropdownOpen()) {
           closeDropdown();
           elements.groupSelectTrigger.focus();
+        } else if (isMethodDropdownOpen()) {
+          closeMethodDropdown();
+          elements.methodSelectTrigger.focus();
         }
       } else if (e.key === 'Tab' && chartState.isOpen) {
         const focusables = getChartModalFocusableElements();
@@ -2387,6 +2975,19 @@ const CONTRIBUTORS = [
       elements.chartModeSingle.addEventListener('click', () => setChartMode('single'));
     }
 
+    if (elements.chartModeMethod) {
+      elements.chartModeMethod.addEventListener('click', () => setChartMode('method'));
+    }
+
+    if (elements.chartMethodGroupBtns) {
+      elements.chartMethodGroupBtns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          const level = btn.getAttribute('data-method-group');
+          if (level) setChartMethodGroupBy(level);
+        });
+      });
+    }
+
     if (elements.chartTitleInput) {
       elements.chartTitleInput.addEventListener('input', () => {
         chartState.titleManuallyEdited = true;
@@ -2442,7 +3043,7 @@ const CONTRIBUTORS = [
 
           trackEvent('ufc_chart_filter', { filter: filterKey });
 
-          if (chartState.mode === 'compare' && chartState.activePreset) {
+          if ((chartState.mode === 'compare' || chartState.mode === 'method') && chartState.activePreset) {
             applyChartPreset(chartState.activePreset);
             return;
           }
@@ -2458,7 +3059,7 @@ const CONTRIBUTORS = [
     if (elements.chartSelectAll) {
       elements.chartSelectAll.addEventListener('click', () => {
         chartState.activePreset = null;
-        resetChartChecksForCurrentMode();
+        resetChartChecksForCurrentMode({ onlyCurrentLevel: true });
         updateChartModalChrome();
         const items = renderChartChecklist();
         renderChartCanvas(items);
@@ -2470,6 +3071,8 @@ const CONTRIBUTORS = [
         chartState.activePreset = null;
         if (chartState.mode === 'compare') {
           chartState.checkedGroups.clear();
+        } else if (chartState.mode === 'method') {
+          chartState.checkedMethodsByLevel[chartState.methodGroupBy].clear();
         } else {
           chartState.checkedFighters.clear();
         }
@@ -2495,7 +3098,11 @@ const CONTRIBUTORS = [
         const key = cb.dataset.itemKey;
         if (!key) return;
         chartState.activePreset = null;
-        const targetSet = chartState.mode === 'compare' ? chartState.checkedGroups : chartState.checkedFighters;
+        const targetSet = chartState.mode === 'compare'
+          ? chartState.checkedGroups
+          : (chartState.mode === 'method'
+              ? chartState.checkedMethodsByLevel[chartState.methodGroupBy]
+              : chartState.checkedFighters);
         if (cb.checked) {
           targetSet.add(key);
         } else {
@@ -2535,17 +3142,23 @@ const CONTRIBUTORS = [
     }
 
     closeDropdown();
+    closeMethodDropdown();
     state.currentTab = tabName;
     chartState.activePreset = null;
+    if (tabName !== 'dwcs' && chartState.mode === 'method') {
+      chartState.mode = 'compare';
+    }
     syncTabUI();
 
-    // Reset group selection for the new tab
+    // Reset group & DWCS method selection for the new tab
     state.selectedGroup = 'all';
+    state.selectedMethod = 'all';
     if (tabName !== 'dwcs' && state.sortColumn === 'method') {
       state.sortColumn = 'wins';
       state.sortDirection = 'desc';
     }
     populateGroupDropdown();
+    updateMethodDropdownSelectionUI();
 
     // Re-render & sync URL
     render();
@@ -2560,12 +3173,15 @@ const CONTRIBUTORS = [
     }
 
     closeDropdown();
+    closeMethodDropdown();
     state.searchTerm = '';
     state.selectedGroup = 'all';
+    state.selectedMethod = 'all';
     state.selectedStatus = 'all';
 
     elements.searchInput.value = '';
     updateDropdownSelectionUI();
+    updateMethodDropdownSelectionUI();
     syncStatusPillUI();
 
     render();

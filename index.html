@@ -176,6 +176,37 @@
             </ul>
           </div>
         </div>
+
+        <!-- Custom Dropdown Filter for DWCS Method (DWCS tab only) -->
+        <div class="dropdown-filter dropdown-filter-method hidden" id="method-filter-container">
+          <span class="filter-label" id="method-filter-label">DWCS Method:</span>
+          <div class="custom-select" id="method-dropdown">
+            <button
+              type="button"
+              class="custom-select-trigger"
+              id="method-select-trigger"
+              aria-haspopup="listbox"
+              aria-expanded="false"
+              aria-labelledby="method-filter-label method-select-text"
+            >
+              <span class="custom-select-text" id="method-select-text">All Methods</span>
+              <span class="custom-select-arrow" aria-hidden="true">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                  <polyline points="6 9 12 15 18 9"></polyline>
+                </svg>
+              </span>
+            </button>
+            <ul
+              class="custom-select-menu hidden"
+              id="method-select-menu"
+              role="listbox"
+              aria-label="Filter by DWCS victory method"
+              tabindex="-1"
+            >
+              <!-- Options rendered dynamically via app.js -->
+            </ul>
+          </div>
+        </div>
       </div>
 
       <!-- Status Pills Filter -->
@@ -347,6 +378,9 @@
           <button id="chart-mode-single" class="chart-mode-tab" type="button" role="tab" aria-selected="false" data-mode="single">
             Single Promotion Fighters
           </button>
+          <button id="chart-mode-method" class="chart-mode-tab hidden" type="button" role="tab" aria-selected="false" data-mode="method">
+            Compare by Method
+          </button>
         </div>
 
         <div class="chart-workspace">
@@ -360,6 +394,15 @@
             <div class="chart-field hidden" id="chart-group-field">
               <label class="chart-field-label" for="chart-group-select" id="chart-group-select-label">Promotion</label>
               <select id="chart-group-select" class="chart-select-input"></select>
+            </div>
+
+            <div class="chart-field hidden" id="chart-method-group-field">
+              <span class="chart-field-label">Group By</span>
+              <div class="chart-segmented chart-segmented-3" role="group" aria-label="Group DWCS methods by">
+                <button type="button" class="chart-seg-btn active" data-method-group="macro" aria-pressed="true">Macro</button>
+                <button type="button" class="chart-seg-btn" data-method-group="method" aria-pressed="false">By Method</button>
+                <button type="button" class="chart-seg-btn" data-method-group="detailed" aria-pressed="false">Detailed</button>
+              </div>
             </div>
 
             <div class="chart-toggles-row">

@@ -537,7 +537,12 @@ a:hover {
   display: flex;
   align-items: center;
   gap: 8px;
-  flex: 0 1 300px;
+  flex: 0 1 280px;
+  min-width: 0;
+}
+
+.dropdown-filter-method {
+  flex: 0 1 320px;
 }
 
 .filter-label {
@@ -653,6 +658,31 @@ a:hover {
 .custom-select-option-check {
   font-size: 0.85rem;
   flex-shrink: 0;
+}
+
+.custom-select-group-header {
+  padding: 8px 12px 4px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  user-select: none;
+  pointer-events: none;
+}
+
+.custom-select-group-header + .custom-select-option {
+  padding-left: 16px;
+}
+
+.custom-select-option-indented {
+  padding-left: 16px;
+}
+
+.custom-select-group-header:not(:first-child) {
+  margin-top: 4px;
+  border-top: 1px solid var(--border-color);
+  padding-top: 9px;
 }
 
 /* Status Pills */
@@ -1345,6 +1375,7 @@ body.modal-open {
 
 .chart-mode-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   padding: 4px;
   background-color: var(--bg-card-subtle);
@@ -1365,6 +1396,12 @@ body.modal-open {
   color: var(--text-muted);
   cursor: pointer;
   transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+
+.chart-mode-tab:focus-visible,
+.chart-seg-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .chart-mode-tab:hover {
@@ -1448,6 +1485,10 @@ body.modal-open {
   background-color: var(--bg-card-subtle);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-sm);
+}
+
+.chart-segmented-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .chart-seg-btn {
@@ -1879,9 +1920,19 @@ body.modal-open {
   }
 
   .chart-mode-tab {
-    flex: 1;
-    padding: 8px;
-    font-size: 0.8rem;
+    flex: 1 1 auto;
+    min-height: 44px;
+    padding: 8px 10px;
+    font-size: 0.82rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+  }
+
+  .chart-segmented-3 .chart-seg-btn {
+    min-height: 40px;
+    padding: 6px 4px;
   }
 
   .chart-toggles-row {
