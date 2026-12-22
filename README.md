@@ -21,5 +21,5 @@ An interactive web dashboard tracking the UFC performance of MMA regional champi
 ## License
 
 - **Source Code:** Licensed under the **PolyForm Noncommercial License 1.0.0** (see [`./LICENSE`](./LICENSE) and https://polyformproject.org/licenses/noncommercial/1.0.0) — free for personal and noncommercial use only; commercial use requires separate permission from `@phre`.
-- **Original Brand Graphics:** Original project visual assets (`icon.png`, `header-v2.jpg`, as well as legacy branding files `header.jpg`, `header.png`, `icon.jpeg`, and `icon_old.png` present in the repository; active site assets are `icon.png` and `header-v2.jpg`) are licensed under **Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0)** (https://creativecommons.org/licenses/by-nc-sa/4.0/).
+- **Original Brand Graphics:** Original project visual assets (`icon.png` and `header.jpg`) are licensed under **Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0)** (https://creativecommons.org/licenses/by-nc-sa/4.0/).
 - **Third-Party Rights:** All third-party trademarks, brand names, league/promotion names (including UFC, Dana White's Contender Series / DWCS, and regional MMA promotions), fighter names, and underlying publicly sourced fight/event data remain the property of their respective owners.
